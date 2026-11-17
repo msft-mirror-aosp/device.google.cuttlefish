@@ -12,6 +12,21 @@
 # - Because you must use a hash, you need to append to this list in a follow-up
 #   CL to the actual reformatting CL that you are trying to ignore.
 
+# clang-format hal_implementation_test.cpp
+e33009f6cce6c2be13c4a7887a22d2985889bf37
+
+# clang-format hal_implementation_test.cpp
+8e495892ae4700a9da186909d7bb3d08f75c5bc9
+
+# Apply clang-format to KM sources.
+85febbe63921d68dd9edc48e9a43c0a4425a7e6a
+
+# Apply clang-format to KM sources.
+5497ed742921fdbd33c078ba63e043281d659bb7
+
+# Formats create_base_image.go with Gofmt.
+8dbcb01e0b1f70c0f8d37b1e70f1a15ba80fdf9c
+
 # Run clang-format on configs
 8fefae75153530fa4acf1365ced0db2c6a8a5851
 
