@@ -41,9 +41,6 @@ $(call inherit-product, packages/services/Car/car_product/distant_display/rro/di
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/shared/auto_dd/display_layout_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_layout_configuration.xml
 
-# Disable shared system image checking
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
-
 $(call inherit-product, device/google/cuttlefish/vsoc_x86_64_only/auto/aosp_cf.mk)
 
 PRODUCT_NAME := aosp_cf_x86_64_auto_dd

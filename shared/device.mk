@@ -119,6 +119,9 @@ ifeq ($(TARGET_BUILD_VARIANT),user)
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.adb.secure=0
 
+# AAOS SSI targets enforce strict /system boundaries with zero allowlists, so
+# skip adding Cuttlefish-only logpersist.start to /system on AAOS SSI user builds.
+ifeq ($(filter-out partner_simulated legacy,$(AAOS_SSI_SYSTEM_MODE)),)
 PRODUCT_PACKAGES += \
     logpersist.start
 
@@ -128,6 +131,7 @@ PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += \
     $(TARGET_COPY_OUT_SYSTEM)/bin/logpersist.start \
     $(TARGET_COPY_OUT_SYSTEM)/bin/logpersist.stop \
     $(TARGET_COPY_OUT_SYSTEM)/etc/init/logcatd.rc
+endif
 endif
 
 # Use AIDL for media.c2 HAL
@@ -737,8 +741,12 @@ PRODUCT_RELEASE_CONFIG_MAPS += build/release/native_omapi/release_config_map.tex
 PRODUCT_RELEASE_CONFIG_MAPS += $(wildcard vendor/google_shared/build/release/native_omapi/release_config_map.textproto)
 
 # Select the native Rust OMAPI implementation for Cuttlefish only through the
-# target-isolated RELEASE_NATIVE_OMAPI_CUTTLEFISH flag.
+# target-isolated RELEASE_NATIVE_OMAPI_CUTTLEFISH flag (skipped for AAOS SSI
+# targets so Cuttlefish /system matches Goldfish and physical automotive boards
+# using Java SecureElement).
+ifeq ($(filter-out partner_simulated legacy,$(AAOS_SSI_SYSTEM_MODE)),)
 $(call soong_config_set_bool,omapi,native_omapi,$(RELEASE_NATIVE_OMAPI_CUTTLEFISH))
+endif
 
 # Enable ESP image building
 PRODUCT_BUILD_ANDROID_ESP_IMAGE := true

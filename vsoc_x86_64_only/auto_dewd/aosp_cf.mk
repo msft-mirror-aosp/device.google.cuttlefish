@@ -30,8 +30,6 @@ DO_NOT_INCLUDE_CAR_UI_REFERENCE_DESIGN := true
 # Exclude Car Visual Overlay
 DISABLE_CAR_PRODUCT_VISUAL_OVERLAY := true
 
-# Disable shared system image checking
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
 $(call inherit-product, packages/services/Car/car_product/dewd/car_dewd_common.mk)
 $(call inherit-product, device/google/cuttlefish/vsoc_x86_64_only/auto/aosp_cf.mk)
 

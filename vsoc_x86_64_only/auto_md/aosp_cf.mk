@@ -50,9 +50,6 @@ PRODUCT_COPY_FILES += \
 # This will disable dynamic displays and enable hardcoded displays on hwservicemanager.
 $(call inherit-product, device/generic/car/emulator/cluster/cluster-hwservicemanager.mk)
 
-# Disable shared system image checking
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
-
 # Prevent the base aosp_cf.mk from including its audio configuration
 LOCAL_USE_VENDOR_AUDIO_CONFIGURATION?= false
 ifeq ($(LOCAL_USE_VENDOR_AUDIO_CONFIGURATION),false)
