@@ -153,9 +153,6 @@ cc_test_host {
         "unittest/pdu_parser_test.cpp",
         "unittest/service_test.cpp",
     ],
-    include_dirs: [
-        "device/google/cuttlefish/host/commands",
-    ],
     extra_include_dir_deps: [
         "unittest/*.txt",
     ],
