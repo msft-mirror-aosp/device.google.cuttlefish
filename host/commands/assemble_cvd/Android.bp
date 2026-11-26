@@ -43,6 +43,7 @@ cc_binary_host {
         "misc_info.cc",
         "network_flags.cpp",
         "super_image_mixer.cc",
+        "system_image_dir_path_resolution.cc",
         "touchpad.cpp",
         "vendor_dlkm_utils.cc",
     ],
@@ -123,6 +124,8 @@ cc_test_host {
     ],
     srcs: [
         "bootconfig_args.cpp",
+        "system_image_dir_path_resolution.cc",
+        "system_image_dir_path_resolution_test.cc",
         "unittest/main_test.cc",
         "unittest/utils_tests.cpp",
     ],
