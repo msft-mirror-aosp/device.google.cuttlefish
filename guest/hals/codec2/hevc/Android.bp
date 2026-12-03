@@ -64,3 +64,46 @@ cc_library_static {
         "libstagefright_foundation",
     ],
 }
+
+cc_test {
+    name: "cuttlefish_c2_hevc_dec_test",
+    vendor: true,
+    require_root: true,
+    test_suites: ["device-tests"],
+
+    defaults: [
+        "libcodec2-impl-defaults",
+    ],
+
+    srcs: [
+        "C2CuttlefishHevcDecTest.cpp",
+    ],
+
+    // Keep in sync with libcodec2_cuttlefish_hevc_dec.
+    // TODO(b/579049322): remove this select once media.c2 V3 is frozen.
+    cflags: select(release_flag("RELEASE_AIDL_USE_UNFROZEN"), {
+        true: ["-DCUTTLEFISH_C2_SINK_MODE"],
+        default: [],
+    }),
+
+    header_libs: [
+        "cuttlefish_common_headers",
+    ],
+
+    static_libs: [
+        "libcodec2_cuttlefish_hevc_dec",
+    ],
+
+    shared_libs: [
+        "android.media.swcodec.flags-aconfig-cc",
+        "libcodec2_soft_common",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+    ],
+
+    arch: {
+        riscv64: {
+            enabled: false,
+        },
+    },
+}
