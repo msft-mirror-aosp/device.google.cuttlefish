@@ -36,6 +36,9 @@
 #include <media/stagefright/foundation/MediaDefs.h>
 
 #include "guest/hals/codec2/CuttlefishComponentStore.h"
+#ifdef CUTTLEFISH_C2_SINK_MODE
+#include "guest/hals/codec2/CuttlefishResourceIds.h"
+#endif
 
 namespace android {
 
@@ -296,6 +299,8 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
             .withSetter(
                 InitOnlyStrictNoOpSetter<C2PortTunneledModeTuning::output>)
             .build());
+
+    initSinkResourceParameters(helper);
 #endif
   }
 
@@ -310,6 +315,14 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
     return C2R::Ok();
   }
 
+  // Registers C2ResourcesNeededTuning as read-only via .calculatedAs() without
+  // running a C2InterfaceHelper calculator; its flex value is switched directly
+  // in IntfImpl::config() and resetSinkMode() atomically with mTunneledMode.
+  template <typename T>
+  static C2R InitOnlyNoOpSetter(bool /*mayBlock*/, C2P<T>& /*me*/) {
+    return C2R::Ok();
+  }
+
   c2_status_t config(
       const std::vector<C2Param*>& params, c2_blocking_t mayBlock,
       std::vector<std::unique_ptr<C2SettingResult>>* const failures,
@@ -317,14 +330,15 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
       std::vector<std::shared_ptr<C2Param>>* changes = nullptr) override {
     c2_status_t err = C2_OK;
     std::vector<C2Param*> otherParams;
-    std::vector<C2Param*> tunneledParams;
+    std::vector<C2Param*> interceptedParams;
     otherParams.reserve(params.size());
     for (C2Param* p : params) {
       if (p == nullptr) {
         err = mergeConfigStatus(err, C2_BAD_VALUE);
       } else if (*p &&
-                 p->index() == C2PortTunneledModeTuning::output::PARAM_TYPE) {
-        tunneledParams.push_back(p);
+                 (p->index() == C2PortTunneledModeTuning::output::PARAM_TYPE ||
+                  p->index() == C2ResourcesNeededTuning::PARAM_TYPE)) {
+        interceptedParams.push_back(p);
       } else {
         otherParams.push_back(p);
       }
@@ -335,11 +349,14 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
           err, C2InterfaceHelper::config(otherParams, mayBlock, failures,
                                          updateParams, changes));
     }
-    if (!tunneledParams.empty()) {
+    if (!interceptedParams.empty()) {
       Lock l = lock();
-      for (C2Param* p : tunneledParams) {
-        err = mergeConfigStatus(
-            err, configTunneledModeLocked(p, failures, updateParams, changes));
+      for (C2Param* p : interceptedParams) {
+        const c2_status_t paramErr =
+            (p->index() == C2PortTunneledModeTuning::output::PARAM_TYPE)
+                ? configTunneledModeLocked(p, failures, updateParams, changes)
+                : configResourcesNeededLocked(p, failures, updateParams);
+        err = mergeConfigStatus(err, paramErr);
       }
     }
     return err;
@@ -397,10 +414,12 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
     mReleased = true;
   }
 
-  // Clears SINK mode back to NONE on reset()/release().
+  // Clears SINK mode and sink-path needed resources back to NONE on
+  // reset()/release().
   void resetSinkMode() {
     Lock l = lock();
     mTunneledMode = mNoneTunneledMode;
+    updateResourcesNeededLocked(TunneledMode::NONE);
   }
 #else
   bool isSinkMode() const { return false; }
@@ -516,6 +535,28 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
 
  private:
 #ifdef CUTTLEFISH_C2_SINK_MODE
+  void initSinkResourceParameters(
+      const std::shared_ptr<C2ReflectorHelper>& helper) {
+    helper->addStructDescriptors<C2SystemResourceStruct>();
+    mNoneResourcesNeeded = C2ResourcesNeededTuning::AllocShared(0);
+    const std::vector<C2SystemResourceStruct> sinkResources = {
+        C2SystemResourceStruct(kCuttlefishSinkResourceId, C2Config::CONST,
+                               kCuttlefishSinkResourcePerDecoder),
+    };
+    mSinkResourcesNeeded = C2ResourcesNeededTuning::AllocShared(
+        sinkResources.size(), sinkResources);
+
+    addParameter(DefineParam(mResourcesNeeded, C2_PARAMKEY_RESOURCES_NEEDED)
+                     .withDefault(mNoneResourcesNeeded)
+                     .withFields({
+                         C2F(mResourcesNeeded, m.values[0].id).any(),
+                         C2F(mResourcesNeeded, m.values[0].kind).any(),
+                         C2F(mResourcesNeeded, m.values[0].amount).any(),
+                     })
+                     .calculatedAs(InitOnlyNoOpSetter<C2ResourcesNeededTuning>)
+                     .build());
+  }
+
   // Clients set mode_t::SINK via config() while stopped (before start(), or
   // after stop() or reset()); SIDEBAND is unsupported, and syncType/syncId are
   // ignored. Re-setting mode_t::SINK in SINK is a no-op; a late config(SINK)
@@ -543,8 +584,14 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
     } else if (oldMode == TunneledMode::NONE && newMode == TunneledMode::SINK &&
                !mReleased) {
       mTunneledMode = mSinkTunneledMode;
-      if (changes != nullptr && mTunneledMode) {
-        changes->push_back(mTunneledMode);
+      updateResourcesNeededLocked(TunneledMode::SINK);
+      if (changes != nullptr) {
+        if (mTunneledMode) {
+          changes->push_back(mTunneledMode);
+        }
+        if (mResourcesNeeded) {
+          changes->push_back(mResourcesNeeded);
+        }
       }
       status = C2_OK;
     } else {
@@ -562,6 +609,38 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
       }
     }
     return status;
+  }
+
+  // C2ResourcesNeededTuning is read-only to clients; intercepting writes under
+  // mMutex avoids C2InterfaceHelper overwriting mResourcesNeeded with a
+  // rejected flex param and keeps it synchronized atomically with
+  // mTunneledMode.
+  c2_status_t configResourcesNeededLocked(
+      C2Param* p, std::vector<std::unique_ptr<C2SettingResult>>* const failures,
+      bool updateParams) {
+    const C2ResourcesNeededTuning* typed = C2ResourcesNeededTuning::From(p);
+    if (typed == nullptr) {
+      p->invalidate();
+      return C2_BAD_VALUE;
+    }
+    if (mResourcesNeeded && *typed == *mResourcesNeeded) {
+      return C2_OK;
+    }
+    if (failures != nullptr) {
+      failures->push_back(std::make_unique<C2SettingResult>(
+          C2SettingResultBuilder::ReadOnly(C2ParamField(p))));
+    }
+    if (updateParams && mResourcesNeeded) {
+      if (!p->updateFrom(*mResourcesNeeded)) {
+        p->invalidate();
+      }
+    }
+    return C2_BAD_VALUE;
+  }
+
+  void updateResourcesNeededLocked(TunneledMode::mode_t mode) {
+    mResourcesNeeded = (mode == TunneledMode::SINK) ? mSinkResourcesNeeded
+                                                    : mNoneResourcesNeeded;
   }
 
   bool isSinkModeLocked() const {
@@ -582,6 +661,9 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
   std::shared_ptr<C2PortTunneledModeTuning::output> mTunneledMode;
   std::shared_ptr<C2PortTunneledModeTuning::output> mNoneTunneledMode;
   std::shared_ptr<C2PortTunneledModeTuning::output> mSinkTunneledMode;
+  std::shared_ptr<C2ResourcesNeededTuning> mResourcesNeeded;
+  std::shared_ptr<C2ResourcesNeededTuning> mNoneResourcesNeeded;
+  std::shared_ptr<C2ResourcesNeededTuning> mSinkResourcesNeeded;
   // Protected by C2InterfaceHelper::mMutex.
   bool mReleased = false;
 #endif

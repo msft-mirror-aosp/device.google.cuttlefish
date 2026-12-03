@@ -98,6 +98,15 @@ class CuttlefishComponentStore : public C2ComponentStore {
 
     std::shared_ptr<C2StoreIonUsageInfo> mIonUsageInfo;
     std::shared_ptr<C2StoreDmaBufUsageInfo> mDmaBufUsageInfo;
+
+   private:
+    void initSinkResourceParameters(
+        const std::shared_ptr<C2ReflectorHelper>& helper);
+
+    // Kept unconditional so StoreInterface layout matches across TUs built
+    // with and without -DENABLE_PRESENTATION_HAL.
+    std::shared_ptr<C2ResourcesCapacityTuning> mResourcesCapacity;
+    std::shared_ptr<C2ResourcesExcludedTuning> mResourcesExcluded;
   };
 
   std::shared_ptr<C2ReflectorHelper> mReflector;
