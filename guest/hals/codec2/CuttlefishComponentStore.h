@@ -54,12 +54,13 @@ class CuttlefishComponentStore : public C2ComponentStore {
   using VideoSinkResolver = std::function<std::optional<VideoSink>()>;
 
   /**
-   * Puts a component created by this store into SINK mode using the sink
-   * returned by `resolveSink` (invoked only after checking SINK support and
-   * component state). Returns C2_OMITTED for components without SINK mode (or
-   * not created by this store), C2_BAD_STATE if the component is running or
-   * released, and C2_BAD_VALUE if `resolveSink` returns std::nullopt without
-   * disturbing any sink already configured.
+   * Binds the sink returned by `resolveSink` to a component created by this
+   * store that is already in SINK mode (invoking `resolveSink` only after
+   * checking SINK support and component state). Returns C2_OMITTED for
+   * components without SINK mode (or not created by this store), C2_BAD_STATE
+   * if the component is running, released, or not in SINK mode, and
+   * C2_BAD_VALUE if `resolveSink` returns std::nullopt without disturbing any
+   * sink already bound.
    */
   c2_status_t configureVideoSink(const std::shared_ptr<C2Component>& component,
                                  VideoSinkResolver resolveSink);
