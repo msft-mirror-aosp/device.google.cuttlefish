@@ -181,6 +181,12 @@ ScopedAStatus SecureElement::openLogicalChannel(
     auto selectResponse = executeSelect(cla, p2, aid);
     if (!selectResponse.has_value()) {
         LOG(ERROR) << "Failed to open logical channel - " << selectResponse.error().Message();
+        if (auto closeRes = executeManageChannel(cla, kP1ManageChannelClose, channelNumber /* p2 */,
+                                                 0 /* le */);
+            !closeRes.has_value()) {
+            LOG(WARNING) << "Failed to close logical channel " << static_cast<int>(channelNumber)
+                         << " after SELECT failure - " << closeRes.error().Message();
+        }
         return ScopedAStatus::fromServiceSpecificError(IOERROR);
     }
 
