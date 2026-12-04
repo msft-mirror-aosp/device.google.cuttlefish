@@ -22,3 +22,10 @@ prebuilt_etc {
     system_ext_specific: true,
     src: "preinstalled-packages-cuttlefish-system-ext.xml",
 }
+
+prebuilt_etc {
+    name: "allowlist_com.android.google.gce.gceservice.xml",
+    sub_dir: "sysconfig",
+    system_ext_specific: true,
+    src: "allowlist_com.android.google.gce.gceservice.xml",
+}
