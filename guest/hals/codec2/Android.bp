@@ -24,12 +24,17 @@ cc_binary {
     relative_install_path: "hw",
 
     init_rc: ["android.hardware.media.c2-service-cuttlefish.rc"],
-    // media.c2 V3 and the presentation HAL are unfrozen; declare them only
-    // when unfrozen AIDL interfaces are enabled.
+    // media.c2 V3 and the presentation HAL are introduced in board API 202704.
+    // Select on RELEASE_BOARD_API_LEVEL so `next` enables them atomically at
+    // VINTF finalization while older board API levels keep V2.
     // TODO(b/579049322): remove this select and the other
-    // RELEASE_AIDL_USE_UNFROZEN selects below once both are frozen.
-    vintf_fragments: select(release_flag("RELEASE_AIDL_USE_UNFROZEN"), {
-        true: ["manifest_media_c2_cuttlefish_unfrozen.xml"],
+    // RELEASE_BOARD_API_LEVEL selects below once levels < 202704 are retired.
+    vintf_fragments: select(release_flag("RELEASE_BOARD_API_LEVEL"), {
+        "202404": ["manifest_media_c2_cuttlefish.xml"],
+        "202504": ["manifest_media_c2_cuttlefish.xml"],
+        "202604": ["manifest_media_c2_cuttlefish.xml"],
+        "": ["manifest_media_c2_cuttlefish.xml"],
+        any: ["manifest_media_c2_cuttlefish_unfrozen.xml"],
         default: ["manifest_media_c2_cuttlefish.xml"],
     }),
 
@@ -49,14 +54,22 @@ cc_binary {
         "libcodec2_cuttlefish_hevc_dec",
     ],
 
-    cflags: select(release_flag("RELEASE_AIDL_USE_UNFROZEN"), {
-        true: ["-DENABLE_PRESENTATION_HAL"],
+    cflags: select(release_flag("RELEASE_BOARD_API_LEVEL"), {
+        "202404": [],
+        "202504": [],
+        "202604": [],
+        "": [],
+        any: ["-DENABLE_PRESENTATION_HAL"],
         default: [],
     }),
 
-    static_libs: select(release_flag("RELEASE_AIDL_USE_UNFROZEN"), {
+    static_libs: select(release_flag("RELEASE_BOARD_API_LEVEL"), {
+        "202404": [],
+        "202504": [],
+        "202604": [],
+        "": [],
         // Reference presentation HAL, hosted in this process (see main.cpp).
-        true: ["libpresentationhalimpl"],
+        any: ["libpresentationhalimpl"],
         default: [],
     }),
 
@@ -73,8 +86,12 @@ cc_binary {
         "libnativewindow",
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
-    ] + select(release_flag("RELEASE_AIDL_USE_UNFROZEN"), {
-        true: ["android.hardware.media.presentation-V1-ndk"],
+    ] + select(release_flag("RELEASE_BOARD_API_LEVEL"), {
+        "202404": [],
+        "202504": [],
+        "202604": [],
+        "": [],
+        any: ["android.hardware.media.presentation-V1-ndk"],
         default: [],
     }),
 
