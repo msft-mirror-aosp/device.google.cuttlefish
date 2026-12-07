@@ -29,6 +29,10 @@ $(call inherit-product, device/google/cuttlefish/shared/bluetooth/device_vendor.
 $(call inherit-product, device/google/cuttlefish/shared/graphics/device_vendor.mk)
 $(call inherit-product, device/google/cuttlefish/shared/secure_element/device_vendor.mk)
 $(call inherit-product, device/google/cuttlefish/shared/swiftshader/device_vendor.mk)
+
+# Disable UWB: desktop targets have no UWB hardware and exclude telephony/GPS,
+# matching Cuttlefish TV and physical desktop targets.
+CF_VENDOR_NO_UWB := true
 $(call inherit-product, device/google/cuttlefish/shared/device.mk)
 
 # Loads the camera HAL and which set of cameras is required.
