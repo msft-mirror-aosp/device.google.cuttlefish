@@ -46,6 +46,8 @@ cc_defaults {
         "libprotobuf-cpp-full",
     ],
     static_libs: [
+        "absl_strings",
+        "absl_strings_string_view",
         "libcuttlefish_host_config",
         "libcuttlefish_guest_config_proto",
         "libgflags",
