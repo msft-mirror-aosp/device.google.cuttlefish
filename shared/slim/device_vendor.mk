@@ -54,4 +54,4 @@ PRODUCT_PACKAGES += \
     cuttlefish_phone_overlay_frameworks_base_core \
     slim_overlay_frameworks_base_core
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/slim/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/slim/android-info.txt

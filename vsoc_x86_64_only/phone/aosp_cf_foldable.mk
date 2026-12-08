@@ -32,7 +32,7 @@ PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.sensor.hinge_a
 PRODUCT_PACKAGES += \
     aosp_cuttlefish_foldable_overlay_frameworks_base
 # Include the android-info.txt that specifies the foldable --config by default.
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/foldable/android-info.txt
+TARGET_BOARD_INFO_FILES += device/google/cuttlefish/shared/foldable/android-info.txt
 
 # Soong-only configuration for aosp_cf_x86_64_foldable
 ifeq ($(TARGET_PRODUCT),aosp_cf_x86_64_foldable)

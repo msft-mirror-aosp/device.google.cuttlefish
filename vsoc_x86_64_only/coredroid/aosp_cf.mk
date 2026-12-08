@@ -84,7 +84,7 @@ PRODUCT_VENDOR_PROPERTIES += \
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/vsoc_x86_64_only/coredroid/init.coredroid.vendor.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.coredroid.vendor.rc
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/slim/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/slim/android-info.txt
 
 # Ignore all Android.mk files
 PRODUCT_IGNORE_ALL_ANDROIDMK := true
