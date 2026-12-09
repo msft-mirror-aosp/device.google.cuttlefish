@@ -27,6 +27,7 @@ cc_binary_host {
         "boot_image_utils.cc",
         "bootconfig_args.cpp",
         "clean.cc",
+        "dice_handover.cc",
         "disk/factory_reset_protected.cc",
         "disk/gem5_image_unpacker.cpp",
         "disk/generate_persistent_bootconfig.cpp",
@@ -124,6 +125,8 @@ cc_test_host {
     ],
     srcs: [
         "bootconfig_args.cpp",
+        "dice_handover.cc",
+        "dice_handover_test.cc",
         "system_image_dir_path_resolution.cc",
         "system_image_dir_path_resolution_test.cc",
         "unittest/main_test.cc",
