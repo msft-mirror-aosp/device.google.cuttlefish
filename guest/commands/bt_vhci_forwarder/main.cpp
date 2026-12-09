@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/poll.h>
 #include <sys/uio.h>
@@ -81,6 +82,9 @@ ssize_t forward(int from_fd, int to_fd, unsigned char* buf) {
 }
 
 int setTerminalRaw(int fd_) {
+  if (!isatty(fd_)) {
+    return errno == ENOTTY ? 0 : -1;
+  }
   termios terminal_settings;
   int rval = tcgetattr(fd_, &terminal_settings);
   if (rval < 0) {
