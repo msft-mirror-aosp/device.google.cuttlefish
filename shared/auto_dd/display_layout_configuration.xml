@@ -15,6 +15,9 @@
   limitations under the License.
 -->
 <layouts>
+  <!-- Logical display ids are assigned in the order of this file: main display (0), instrument
+       cluster (1) and distant display (2). CarReferenceDistantDynamicRRO expects the distant
+       display at logical display id 2. -->
   <layout>
     <!-- Use the default state -->
     <state>-1</state>
@@ -23,8 +26,12 @@
       <address>4619827353912518656</address>
     </display>
 
-    <display enabled="true" defaultDisplay="false" displayGroup="distant_display">
+    <display enabled="true" defaultDisplay="false" displayGroup="cluster_display">
       <address>4619827353912518657</address>
+    </display>
+
+    <display enabled="true" defaultDisplay="false" displayGroup="distant_display">
+      <address>4619827353912518658</address>
     </display>
   </layout>
 </layouts>

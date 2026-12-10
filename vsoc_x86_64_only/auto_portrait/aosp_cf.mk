@@ -36,7 +36,7 @@ DISABLE_CAR_PRODUCT_VISUAL_OVERLAY := true
 
 # Copy additional files
 PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/car_ui_portrait/bootanimation/bootanimation.zip:system/media/bootanimation.zip
+    packages/services/Car/car_product/car_ui_portrait/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
 
 # Disable shared system image checking
 PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false

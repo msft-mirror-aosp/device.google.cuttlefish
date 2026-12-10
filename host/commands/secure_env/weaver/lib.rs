@@ -133,9 +133,9 @@ struct CfAuthKey {
 }
 
 impl traits::AuthKeyManagement for CfAuthKey {
-    fn sign(&self, data: &[u8], level: traits::SecurityTrustLevel) -> Result<Vec<u8>, Error> {
-        if level == traits::SecurityTrustLevel::Strongbox {
-            error!("StrongBox SecurityTrustLevel is not supported in TEE Weaver");
+    fn sign(&self, data: &[u8], level: traits::SecurityLevel) -> Result<Vec<u8>, Error> {
+        if level != traits::SecurityLevel::TrustedEnvironment {
+            error!("{level:?} SecurityLevel is not supported in TEE Weaver");
             return Err(Error::SystemError);
         }
         let mut tag = vec![0u8; 32];

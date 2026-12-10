@@ -26,9 +26,14 @@
   <display name="port:0"
         ignoreOrientationRequest="true" />
 
-  <!-- Display settings for the distant display-->
+  <!-- Display settings for the instrument cluster display (same as aosp_cf_x86_64_auto) -->
+  <display name="port:1"
+        ignoreOrientationRequest="true"
+        dontMoveToTop="true" />
+
+  <!-- Display settings for the distant display -->
   <display
-        name="port:1"
+        name="port:2"
         forcedWidth="4000"
         forcedHeight="800"
         ignoreOrientationRequest="true"
