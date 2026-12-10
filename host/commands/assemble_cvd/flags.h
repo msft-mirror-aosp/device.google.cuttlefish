@@ -23,6 +23,7 @@
 
 #include "common/libs/utils/environment.h"
 #include "common/libs/utils/result.h"
+#include "host/commands/assemble_cvd/dice_handover.h"
 #include "host/libs/config/cuttlefish_config.h"
 #include "host/libs/config/fetcher_config.h"
 
@@ -52,6 +53,7 @@ struct GuestConfig {
   int blank_data_image_mb = 0;
   bool lights_server_enabled = true; // true for backwards compatibility
   std::vector<GpuMode> gpu_mode_candidates;
+  std::optional<OpenDiceConfig> open_dice;
 };
 
 Result<std::vector<GuestConfig>> GetGuestConfigAndSetDefaults();

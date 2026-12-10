@@ -53,12 +53,14 @@
 #include "host/commands/assemble_cvd/alloc.h"
 #include "host/commands/assemble_cvd/boot_config.h"
 #include "host/commands/assemble_cvd/boot_image_utils.h"
+#include "host/commands/assemble_cvd/dice_handover.h"
 #include "host/commands/assemble_cvd/disk_flags.h"
 #include "host/commands/assemble_cvd/display.h"
 #include "host/commands/assemble_cvd/flags_defaults.h"
 #include "host/commands/assemble_cvd/graphics_flags.h"
 #include "host/commands/assemble_cvd/misc_info.h"
 #include "host/commands/assemble_cvd/network_flags.h"
+#include "host/commands/assemble_cvd/system_image_dir_path_resolution.h"
 #include "host/commands/assemble_cvd/touchpad.h"
 #include "host/libs/config/config_flag.h"
 #include "host/libs/config/cuttlefish_config.h"
@@ -531,6 +533,31 @@ DEFINE_vec(crosvm_v4l2_proxy, CF_DEFAULTS_CROSVM_V4L2_PROXY,
 DEFINE_vec(use_pmem, "true",
            "Make this flag false to disable pmem with crosvm");
 
+DEFINE_vec(crosvm_acpi_table, "",
+           "Passed to crosvm as --acpi-table. "
+           "Path to user-provided ACPI table. "
+           "Relative paths are checked and resolved against system_image_dir.");
+
+DEFINE_vec(crosvm_device_tree_overlay, "",
+           "Passed to crosvm as --device-tree-overlay. "
+           "Path to user-provided device tree overlay. "
+           "Relative paths are checked and resolved against system_image_dir.");
+
+DEFINE_vec(crosvm_file_backed_mapping, "",
+           "Passed to crosvm as --file-backed-mapping. "
+           "Map the given file into guest memory at the specified address. "
+           "Parameters (addr, size, path are required): "
+           "addr=NUM,size=NUM,path=PATH,offset=NUM,rw,sync,align,ram. "
+           "Relative paths are checked and resolved against system_image_dir.");
+
+DEFINE_vec(crosvm_file_backed_mapping_base64, "",
+           "This is base64 encoded version of crosvm_file_backed_mapping. "
+           "Used for multi device clusters.");
+
+DEFINE_vec(dice_handover, "",
+           "Path to the DICE handover file for the guest. Relative paths are "
+           "checked and resolved against system_image_dir.");
+
 DEFINE_vec(enable_wifi, std::format("{}", CF_DEFAULTS_ENABLE_WIFI),
            "Enables the guest WIFI. Mainly for Minidroid");
 
@@ -714,6 +741,10 @@ Result<void> ParseGuestConfigTextProto(const std::string& guest_config_path,
   if (virtualization_config.has_ti50_emulator_path()) {
     guest_config.ti50_emulator = virtualization_config.ti50_emulator_path();
   }
+  if (virtualization_config.has_open_dice()) {
+    guest_config.open_dice =
+        CF_EXPECT(ParseOpenDiceConfig(virtualization_config.open_dice()));
+  }
 
   // Unlike with android-info.txt, this defaults to false if not provided in the
   // proto file.
@@ -840,6 +871,11 @@ Result<void> ParseGuestConfigTxt(const std::string& guest_config_path,
     if (absl::SimpleAtob(*res, &value)) {
       guest_config.lights_server_enabled = value;
     }
+  }
+
+  if (FileExists(guest_config_path)) {
+    const auto info = CF_EXPECT(ParseMiscInfo(ReadFile(guest_config_path)));
+    guest_config.open_dice = CF_EXPECT(ParseOpenDiceConfig(info));
   }
 
   return {};
@@ -1623,8 +1659,20 @@ Result<CuttlefishConfig> InitializeCuttlefishConfiguration(
   std::vector<bool> enable_gpu_udmabuf_vec =
       CF_EXPECT(GET_FLAG_BOOL_VALUE(enable_gpu_udmabuf));
   std::vector<bool> smt_vec = CF_EXPECT(GET_FLAG_BOOL_VALUE(smt));
+  std::vector<std::string> system_image_dir_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(system_image_dir));
   std::vector<std::string> crosvm_binary_vec =
       CF_EXPECT(GET_FLAG_STR_VALUE(crosvm_binary));
+  std::vector<std::string> crosvm_acpi_table_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(crosvm_acpi_table));
+  std::vector<std::string> crosvm_device_tree_overlay_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(crosvm_device_tree_overlay));
+  std::vector<std::string> crosvm_file_backed_mapping_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(crosvm_file_backed_mapping));
+  std::vector<std::string> crosvm_file_backed_mapping_base64_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(crosvm_file_backed_mapping_base64));
+  const std::vector<std::string> dice_handover_vec =
+      CF_EXPECT(GET_FLAG_STR_VALUE(dice_handover));
   std::vector<std::string> seccomp_policy_dir_vec =
       CF_EXPECT(GET_FLAG_STR_VALUE(seccomp_policy_dir));
   std::vector<std::string> qemu_binary_dir_vec =
@@ -1865,6 +1913,48 @@ Result<CuttlefishConfig> InitializeCuttlefishConfiguration(
     }
 
     instance.set_crosvm_binary(crosvm_binary_vec[instance_index]);
+    // These three options carry paths for some files on the host.
+    // Resolve relative paths by finding them in system_image_dir here.
+    // We only handle the case of at most one path for each of them.
+    const std::string& cur_system_image_dir =
+        system_image_dir_vec[instance_index];
+    // --crosvm_acpi_table accepts a bare path.
+    instance.set_crosvm_acpi_table(CF_EXPECT(ResolveSystemImageDirPath(
+        crosvm_acpi_table_vec[instance_index], cur_system_image_dir,
+        "--crosvm_acpi_table")));
+    instance.set_crosvm_device_tree_overlay(
+        CF_EXPECT(ResolveCrosvmDeviceTreeOverlayPath(
+            crosvm_device_tree_overlay_vec[instance_index],
+            cur_system_image_dir)));
+    std::string crosvm_file_backed_mapping =
+        crosvm_file_backed_mapping_vec[instance_index];
+    if (!crosvm_file_backed_mapping_base64_vec[instance_index].empty()) {
+      std::vector<uint8_t> decoded_mapping;
+      CF_EXPECT(
+          DecodeBase64(crosvm_file_backed_mapping_base64_vec[instance_index],
+                       &decoded_mapping));
+      crosvm_file_backed_mapping.assign(decoded_mapping.begin(),
+                                        decoded_mapping.end());
+    }
+    instance.set_crosvm_file_backed_mapping(
+        CF_EXPECT(ResolveCrosvmFileBackedMappingPath(crosvm_file_backed_mapping,
+                                                     cur_system_image_dir)));
+    const std::optional<DiceHandoverCrosvmArgs> dice_args =
+        CF_EXPECT(ResolveDiceHandoverCrosvmArgs(
+            dice_handover_vec[instance_index],
+            guest_configs[instance_index].open_dice, cur_system_image_dir,
+            crosvm_file_backed_mapping, crosvm_acpi_table_vec[instance_index],
+            crosvm_device_tree_overlay_vec[instance_index]));
+    if (dice_args.has_value()) {
+      instance.set_crosvm_file_backed_mapping(dice_args->file_backed_mapping);
+      if (dice_args->acpi_table.has_value()) {
+        instance.set_crosvm_acpi_table(*dice_args->acpi_table);
+      }
+      if (dice_args->device_tree_overlay.has_value()) {
+        instance.set_crosvm_device_tree_overlay(
+            *dice_args->device_tree_overlay);
+      }
+    }
     instance.set_seccomp_policy_dir(seccomp_policy_dir_vec[instance_index]);
     instance.set_qemu_binary_dir(qemu_binary_dir_vec[instance_index]);
 
