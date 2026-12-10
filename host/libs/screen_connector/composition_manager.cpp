@@ -17,6 +17,7 @@
 
 #include <cstring>
 #include <format>
+#include <limits>
 
 #include <android-base/parseint.h>
 #include <android-base/strings.h>
@@ -26,30 +27,40 @@
 #include "host/libs/config/cuttlefish_config.h"
 #include "host/libs/screen_connector/ring_buffer_manager.h"
 
-static const int kRedIdx = 0;
-static const int kGreenIdx = 1;
-static const int kBlueIdx = 2;
-static const int kAlphaIdx = 3;
-
 namespace cuttlefish {
 
+// Composites a premultiplied-alpha RGBA/BGRA overlay onto an opaque base frame
+// using Porter-Duff SrcOver: out_c = min(255, src_c + dst_c * (1 - a)).
+//
+// Wayland (wl_shm / zwp_linux_dmabuf), DRM/KMS (DRM_MODE_BLEND_PREMULTI),
+// Android SurfaceFlinger/HWC, Skia, and Impeller all produce premultiplied
+// scanout buffers (src_c = C * a). Multiplying src_c by a again causes
+// double-premultiplication dark fringes on AA edges and mid-fade darkening on
+// translucent overlays over bright base layers.
+//
+// Delegates to libyuv::ARGBBlend (SIMD-accelerated, safe in-place with
+// dst == src_argb1, symmetric across RGBA/BGRA bytes 0..2, saturating on
+// additive/super-luminous pixels, sets dst alpha to 255, and yields exact 255
+// on white-over-white edges across all 256 alpha values).
 void alpha_blend_layer(std::uint8_t* frame_pixels, std::uint32_t h,
-                       std::uint32_t w, std::uint8_t* overlay) {
-  std::uint8_t* dst = frame_pixels;
-  std::uint8_t* src = overlay;
-  int max = w * h;
-  for (int idx = 0; idx < max; idx++) {
-    float a = ((float)src[kAlphaIdx]) / 255.0f;
-    float a_inv = 1.0f - a;
-    dst[kRedIdx] = (std::uint8_t)((src[kRedIdx] * a) + (dst[kRedIdx] * a_inv));
-    dst[kBlueIdx] =
-        (std::uint8_t)((src[kBlueIdx] * a) + (dst[kBlueIdx] * a_inv));
-    dst[kGreenIdx] =
-        (std::uint8_t)((src[kGreenIdx] * a) + (dst[kGreenIdx] * a_inv));
-    dst[kAlphaIdx] = 255;
-    dst += 4;
-    src += 4;
+                       std::uint32_t w, const std::uint8_t* overlay) {
+  if (frame_pixels == nullptr || overlay == nullptr || w == 0 || h == 0) {
+    return;
   }
+  constexpr std::uint32_t kMaxLibyuvWidth =
+      static_cast<std::uint32_t>(std::numeric_limits<int>::max() / 4);
+  constexpr std::uint32_t kMaxLibyuvHeight =
+      static_cast<std::uint32_t>(std::numeric_limits<int>::max());
+  if (w > kMaxLibyuvWidth || h > kMaxLibyuvHeight) {
+    LOG(ERROR) << "alpha_blend_layer: dimensions exceed libyuv int bounds ("
+               << w << "x" << h << ")";
+    return;
+  }
+  const int width = static_cast<int>(w);
+  const int height = static_cast<int>(h);
+  const int stride = width * 4;
+  libyuv::ARGBBlend(overlay, stride, frame_pixels, stride, frame_pixels, stride,
+                    width, height);
 }
 
 std::map<int, std::vector<CompositionManager::DisplayOverlay>>
@@ -240,7 +251,7 @@ std::uint8_t* CompositionManager::AlphaBlendLayers(std::uint8_t* frame_pixels,
   for (auto i : overlays) {
     if (i) {
       alpha_blend_layer(frame_pixels, frame_height, frame_width,
-                        (std::uint8_t*)i);
+                        static_cast<const std::uint8_t*>(i));
     }
   }
   return (std::uint8_t*)frame_pixels;
