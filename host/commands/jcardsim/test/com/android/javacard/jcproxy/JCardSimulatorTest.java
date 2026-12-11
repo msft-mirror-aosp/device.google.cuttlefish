@@ -1045,7 +1045,7 @@ public class JCardSimulatorTest {
 
     /**
      * Verifies {@code KeyMint}'s {@link IWeaverSharedSecretHelper} SIO access control on {@code
-     * JCardSimKM4Applet} (accepting {@code WEAVER_CORE} and simulator-only {@code WEAVER_COMM}),
+     * JCardSimKeyMintApplet} (accepting {@code WEAVER_CORE} and simulator-only {@code WEAVER_COMM}),
      * while rejecting wrong SIO parameters, unauthorized AIDs, partial-prefix AIDs, and {@code
      * null}.
      */
@@ -1144,8 +1144,9 @@ public class JCardSimulatorTest {
         assertEquals(10, writeResp.length); // 8-byte SID + 2-byte SW
 
         // 7. Invoke INS_READ_WITH_PARAMS (0x26, generateHat=1, 48-byte TST) to exercise nested
-        // Weaver -> WeaverCore -> KeyMint SIO. Without negotiated ISharedSecret, JCardSimKM4Applet
-        // grants the SIO and returns SW_SHARED_SECRET_NOT_INITIALIZED (0x6984).
+        // Weaver -> WeaverCore -> KeyMint SIO. Without negotiated ISharedSecret,
+        // JCardSimKeyMintApplet grants the SIO and returns SW_SHARED_SECRET_NOT_INITIALIZED
+        // (0x6984).
         byte[] readWithParams = new byte[5 + 77 + 1];
         readWithParams[0] = (byte) 0x81;
         readWithParams[1] = 0x26; // INS_READ_WITH_PARAMS

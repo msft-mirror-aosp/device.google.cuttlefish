@@ -17,7 +17,7 @@
 package com.android.javacard.jcproxy;
 
 import com.android.cts.omapi.test.CtsAndroidOmapiTestApplet;
-import com.android.javacard.keymaster.KM4Applet;
+import com.android.javacard.keymaster.KMBuildConfig;
 import com.android.weaver.Weaver;
 import com.android.weaver.core.WeaverCore;
 
@@ -75,11 +75,11 @@ public class JCardSimulator implements Simulator {
     }
 
     public static Class<? extends Applet> getKeyMintClass() {
-        return JCardSimKM4Applet.class;
+        return JCardSimKeyMintApplet.class;
     }
 
     public static short getKeyMintP1P2() {
-        return KM4Applet.P1P2;
+        return KMBuildConfig.P1P2;
     }
 
     private CardSimulator simulator;
