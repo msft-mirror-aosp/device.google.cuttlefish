@@ -123,6 +123,7 @@ starting_at_board_api(202604, `
 /vendor/bin/hw/android\.hardware\.oemlock-service.example u:object_r:hal_oemlock_default_exec:s0
 /vendor/bin/hw/android\.hardware\.oemlock-service.remote  u:object_r:hal_oemlock_remote_exec:s0
 /vendor/bin/hw/android\.hardware\.weaver-service.cuttlefish u:object_r:hal_weaver_default_exec:s0
+/vendor/bin/hw/android\.hardware\.weaver-service\.ready_se u:object_r:hal_weaver_ready_se_exec:s0
 /vendor/bin/hw/android\.hardware\.authsecret@1\.0-service  u:object_r:hal_authsecret_default_exec:s0
 /vendor/bin/hw/android\.hardware\.authsecret-service.example u:object_r:hal_authsecret_default_exec:s0
 /vendor/bin/dlkm_loader  u:object_r:dlkm_loader_exec:s0

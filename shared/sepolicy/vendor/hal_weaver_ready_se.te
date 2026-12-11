@@ -1,0 +1,22 @@
+# Domain for the Ready SE JavaCard/OMAPI Weaver V4 HAL service.
+type hal_weaver_ready_se, domain;
+hal_server_domain(hal_weaver_ready_se, hal_weaver)
+
+type hal_weaver_ready_se_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_weaver_ready_se)
+
+is_flag_enabled(RELEASE_NATIVE_OMAPI, `
+  use_omapi(hal_weaver_ready_se)
+')
+is_flag_disabled(RELEASE_NATIVE_OMAPI, `
+  is_flag_enabled(RELEASE_NATIVE_OMAPI_CUTTLEFISH, `
+    use_omapi(hal_weaver_ready_se)
+  ')
+')
+
+is_flag_disabled(RELEASE_NATIVE_OMAPI, `
+  is_flag_disabled(RELEASE_NATIVE_OMAPI_CUTTLEFISH, `
+    binder_call(hal_weaver_ready_se, secure_element)
+    allow hal_weaver_ready_se secure_element_service:service_manager find;
+  ')
+')
