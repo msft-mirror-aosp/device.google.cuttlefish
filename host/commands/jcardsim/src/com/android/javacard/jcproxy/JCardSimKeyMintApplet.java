@@ -16,22 +16,22 @@
 
 package com.android.javacard.jcproxy;
 
-import com.android.javacard.keymaster.KM4Applet;
+import com.android.javacard.keymaster.KMApplet;
 import com.android.weaver.sio.IWeaverSharedSecretHelper;
 
 import javacard.framework.AID;
 import javacard.framework.Shareable;
 
 /**
- * Simulator-only {@link KM4Applet} subclass for JCardSim.
+ * Simulator-only {@link KMApplet} subclass for JCardSim.
  *
  * <p>JCardSim's {@code CardSimulator} reports the top-level selected applet AID ({@code
  * WEAVER_COMM}) rather than the immediate caller AID ({@code WEAVER_CORE}) on nested SIO calls
- * ({@code Weaver -> WeaverCore -> KM4Applet}). This simulator-only subclass accepts {@code
- * WEAVER_COMM} as an SIO caller while keeping production {@link KM4Applet} / {@code
+ * ({@code Weaver -> WeaverCore -> KMApplet}). This simulator-only subclass accepts {@code
+ * WEAVER_COMM} as an SIO caller while keeping production {@link KMApplet} / {@code
  * KMKeymasterApplet} strictly limited to {@code WEAVER_CORE}.
  */
-public class JCardSimKM4Applet extends KM4Applet {
+public class JCardSimKeyMintApplet extends KMApplet {
 
     private static final byte[] WEAVER_COMM_AID = {
         (byte) 0xA0, (byte) 0x00, (byte) 0x00, (byte) 0x04,
@@ -40,9 +40,9 @@ public class JCardSimKM4Applet extends KM4Applet {
         (byte) 0x30, (byte) 0x01, (byte) 0x01, (byte) 0x01
     };
 
-    /** Installs this simulator-only KeyMint V4 applet into JCardSim. */
+    /** Installs this simulator-only KeyMint applet into JCardSim. */
     public static void install(byte[] bArray, short bOffset, byte bLength) {
-        new JCardSimKM4Applet().register(bArray, (short) (bOffset + 1), bArray[bOffset]);
+        new JCardSimKeyMintApplet().register(bArray, (short) (bOffset + 1), bArray[bOffset]);
     }
 
     @Override
