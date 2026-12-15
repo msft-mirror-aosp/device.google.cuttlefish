@@ -20,7 +20,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.boot.car.dewd.config=maindistantdynamic
 
 # AOSP Car UI Distant Display Cuttlefish Target
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/auto_dd/android-info.txt
+TARGET_BOARD_INFO_FILES += device/google/cuttlefish/shared/auto_dd/android-info.txt
 
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/shared/auto_dd/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml

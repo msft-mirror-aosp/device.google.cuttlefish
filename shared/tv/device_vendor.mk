@@ -102,7 +102,7 @@ endif
 # Enabling managed profiles
 DEVICE_PACKAGE_OVERLAYS += device/google/cuttlefish/shared/tv/overlay
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/tv/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/tv/android-info.txt
 
 # Override the Cuttlefish overlays with their .google variants.
 PRODUCT_PACKAGES += \

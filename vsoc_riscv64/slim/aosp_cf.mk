@@ -64,7 +64,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.soc.manufacturer=$(PRODUCT_MANUFACTURER) \
     ro.soc.model=$(PRODUCT_DEVICE)
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/vsoc_riscv64/slim/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/vsoc_riscv64/slim/android-info.txt
 
 # Soong-only configuration for aosp_cf_riscv64_slim
 ifeq ($(TARGET_PRODUCT),aosp_cf_riscv64_slim)

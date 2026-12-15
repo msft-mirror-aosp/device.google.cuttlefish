@@ -16,7 +16,7 @@
 
 # AOSP Car Cuttlefish Target with Declarative windowing definition language
 
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/auto_dewd/android-info.txt
+TARGET_BOARD_INFO_FILES += device/google/cuttlefish/shared/auto_dewd/android-info.txt
 
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/shared/auto_dewd/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml
