@@ -22,7 +22,7 @@ ifeq ($(BOARD_HAVE_BLUETOOTH), true)
 # include this file!
 
 LOCAL_BT_PROPERTIES ?= \
-    vendor.ser.bt-uart?=/dev/hvc5 \
+    vendor.ser.bt-uart?=/dev/bluetooth0 \
 
 PRODUCT_VENDOR_PROPERTIES += \
     ${LOCAL_BT_PROPERTIES} \

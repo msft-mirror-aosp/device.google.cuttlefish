@@ -681,7 +681,7 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.uwb.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.uwb.xml
 
 PRODUCT_PACKAGES += com.android.hardware.uwb
-PRODUCT_VENDOR_PROPERTIES += ro.vendor.uwb.dev=/dev/hvc9
+PRODUCT_VENDOR_PROPERTIES += ro.vendor.uwb.dev=/dev/uwb0
 endif
 
 ifneq ($(CF_VENDOR_NO_THREADNETWORK), true)

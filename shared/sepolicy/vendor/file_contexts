@@ -25,8 +25,9 @@
 /dev/hvc3  u:object_r:keymaster_device:s0
 /dev/hvc4  u:object_r:gatekeeper_device:s0
 
-# hvc9 for uwb
+# hvc9 / virtio-ports/uwb for uwb
 /dev/hvc9  u:object_r:uwb_device:s0
+/dev/virtio-ports/uwb  u:object_r:uwb_device:s0
 
 # hvc10 for oemlock
 /dev/hvc10  u:object_r:oemlock_device:s0
@@ -34,8 +35,9 @@
 # hvc11 for keymint / Rust
 /dev/hvc11  u:object_r:keymint_device:s0
 
-# hvc12 for NFC
+# hvc12 / virtio-ports/nfc for NFC
 /dev/hvc12  u:object_r:nfc_device:s0
+/dev/virtio-ports/nfc  u:object_r:nfc_device:s0
 
 # hvc13 for weaver
 /dev/hvc13  u:object_r:weaver_device:s0
