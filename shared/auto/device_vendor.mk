@@ -52,10 +52,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
     frameworks/native/data/etc/android.hardware.sensor.gyroscope.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.gyroscope.xml
 
-# Empty dalvik.vm.dex2oat-cpu-set= on /product overrides car_system_ext.mk's
-# physical-IVI 0,1 CPU-set pin across virtualized Cuttlefish vCPUs.
 PRODUCT_PRODUCT_PROPERTIES += \
-    ro.boot.uwbcountrycode=US \
+    ro.boot.uwbcountrycode=US
+
+# Empty dalvik.vm.dex2oat-cpu-set= on /vendor overrides car_system_ext.mk's
+# physical-IVI 0,1 CPU-set pin across virtualized Cuttlefish vCPUs.
+PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.dex2oat-cpu-set= \
     dalvik.vm.dex2oat-threads=4
 
@@ -68,7 +70,7 @@ PRODUCT_COPY_FILES += \
 
 # Preinstalled packages per user type
 PRODUCT_COPY_FILES += \
-    device/google/cuttlefish/shared/auto/preinstalled-packages-product-car-cuttlefish.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/sysconfig/preinstalled-packages-product-car-cuttlefish.xml
+    device/google/cuttlefish/shared/auto/preinstalled-packages-product-car-cuttlefish.xml:$(TARGET_COPY_OUT_VENDOR)/etc/sysconfig/preinstalled-packages-product-car-cuttlefish.xml
 
 # Install automotive specific battery health HAL
 LOCAL_HEALTH_PRODUCT_PACKAGE := \
@@ -81,7 +83,7 @@ PRODUCT_COPY_FILES += \
 
 ENABLE_HIBERNATION_SWAP ?= false
 ifeq ($(ENABLE_HIBERNATION_SWAP), true)
-PRODUCT_PRODUCT_PROPERTIES += \
+PRODUCT_VENDOR_PROPERTIES += \
     ro.sys.hibernate_enabled=1 \
     ro.sys.swap_storage_device=/dev/block/by-name/hibernation
 
@@ -100,7 +102,7 @@ endif
 PRODUCT_PACKAGES += $(LOCAL_VHAL_PRODUCT_PACKAGE)
 
 # Set car power policy daemon connect to VHAL timeout to 60s for emulator (default is 5s).
-PRODUCT_PRODUCT_PROPERTIES += cppd.connectvhal.Timeoutmillis=60000
+PRODUCT_VENDOR_PROPERTIES += cppd.connectvhal.Timeoutmillis=60000
 
 # Ethernet setup script for vehicle HAL
 ENABLE_AUTO_ETHERNET ?= true
@@ -238,7 +240,7 @@ endif
 
 BOARD_IS_AUTOMOTIVE := true
 
-DEVICE_PACKAGE_OVERLAYS += device/google/cuttlefish/shared/auto/overlay
+PRODUCT_PACKAGES += CuttlefishAutoFrameworkResOverlay
 
 PRODUCT_PACKAGES += CarServiceOverlayCuttleFish SampleRearViewServiceOverlayCuttleFish
 GOOGLE_CAR_SERVICE_OVERLAY += CarServiceOverlayCuttleFishGoogle CarServiceMumdRROGoogle
