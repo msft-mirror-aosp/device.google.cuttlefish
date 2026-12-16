@@ -19,6 +19,7 @@
          represents physical port address of each display and display in this list will be marked
          as private. {@see android.view.Display#FLAG_PRIVATE} -->
     <integer-array translatable="false" name="config_localPrivateDisplayPorts">
-        <item>1</item> <!-- DistantDisplay -->
+        <item>1</item> <!-- ClusterDisplay -->
+        <item>2</item> <!-- DistantDisplay -->
     </integer-array>
 </resources>

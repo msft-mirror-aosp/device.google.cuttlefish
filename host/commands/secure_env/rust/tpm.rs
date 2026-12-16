@@ -115,7 +115,7 @@ impl kmr_ta::device::RetrieveKeyMaterial for Keys {
 
     fn hmac_key_agreed(
         &self,
-        _level: kmr_wire::sharedsecret::SecurityTrustLevel,
+        _level: kmr_wire::keymint::SecurityLevel,
         _key: &crypto::hmac::Key,
     ) -> Option<Box<dyn DeviceHmac>> {
         // After `ISharedSecret` negotiation completes, the spec implies that the calculated HMAC

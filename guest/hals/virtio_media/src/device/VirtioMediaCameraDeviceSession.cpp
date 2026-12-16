@@ -2827,18 +2827,34 @@ void VirtioMediaCameraDeviceSession::OutputThread::signalRequestDone() {
   mRequestDoneCond.notify_one();
 }
 
-int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleLocked(
-    std::shared_ptr<AllocatedFrame>& in, const Size& outSz, YCbCrLayout* out) {
-  Size inSz = {in->mWidth, in->mHeight};
+// Layout of the `rect` window of `in`, a YU12 image of size `inSz`.
+static int cropLayout(const YCbCrLayout& in, const Size& inSz,
+                      const IMapper::Rect& rect, YCbCrLayout* out) {
+  if (rect.left < 0 || rect.top < 0 || rect.width < 0 || rect.height < 0 ||
+      (rect.left + rect.width) > inSz.width ||
+      (rect.top + rect.height) > inSz.height || (rect.left % 2) ||
+      (rect.top % 2) || (rect.width % 2) || (rect.height % 2)) {
+    ALOGE("%s: bad rect left %d top %d w %d h %d", __FUNCTION__, rect.left,
+          rect.top, rect.width, rect.height);
+    return -1;
+  }
 
+  *out = in;
+  out->y = static_cast<uint8_t*>(in.y) + in.yStride * rect.top + rect.left;
+  out->cb = static_cast<uint8_t*>(in.cb) + in.cStride * (rect.top / 2) +
+            rect.left / 2;
+  out->cr = static_cast<uint8_t*>(in.cr) + in.cStride * (rect.top / 2) +
+            rect.left / 2;
+  return 0;
+}
+
+int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleLocked(
+    const YCbCrLayout& in, const Size& inSz, const Size& outSz,
+    YCbCrLayout* out) {
   int ret;
   if (inSz == outSz) {
-    ret = in->getLayout(out);
-    if (ret != 0) {
-      ALOGE("%s: failed to get input image layout", __FUNCTION__);
-      return ret;
-    }
-    return ret;
+    *out = in;
+    return 0;
   }
 
   // Cropping to output aspect ratio
@@ -2851,7 +2867,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleLocked(
   }
 
   YCbCrLayout croppedLayout;
-  ret = in->getCroppedLayout(inputCrop, &croppedLayout);
+  ret = cropLayout(in, inSz, inputCrop, &croppedLayout);
   if (ret != 0) {
     ALOGE("%s: failed to crop input image %dx%d to output size %dx%d",
           __FUNCTION__, inSz.width, inSz.height, outSz.width, outSz.height);
@@ -2911,9 +2927,8 @@ int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleLocked(
 }
 
 int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
-    std::shared_ptr<AllocatedFrame>& in, const Size& outSz, YCbCrLayout* out) {
-  Size inSz{in->mWidth, in->mHeight};
-
+    const YCbCrLayout& in, const Size& inSz, const Size& outSz,
+    YCbCrLayout* out) {
   if ((outSz.width * outSz.height) >
       (mYu12ThumbFrame->mWidth * mYu12ThumbFrame->mHeight)) {
     ALOGE("%s: Requested thumbnail size too big (%d,%d) > (%d,%d)",
@@ -2997,7 +3012,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
   }
 
   YCbCrLayout inputLayout;
-  ret = in->getCroppedLayout(inputCrop, &inputLayout);
+  ret = cropLayout(in, inSz, inputCrop, &inputLayout);
   if (ret != 0) {
     ALOGE("%s: failed to crop input layout %dx%d to for output size %dx%d",
           __FUNCTION__, inSz.width, inSz.height, outSz.width, outSz.height);
@@ -3041,7 +3056,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::cropAndScaleThumbLocked(
 }
 
 int VirtioMediaCameraDeviceSession::OutputThread::createJpegLocked(
-    HalStreamBuffer& halBuf,
+    const YCbCrLayout& in, const Size& inSz, HalStreamBuffer& halBuf,
     const common::V1_0::helper::CameraMetadata& setting) {
   ATRACE_CALL();
   int ret;
@@ -3061,8 +3076,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::createJpegLocked(
         halBuf.height);
   ALOGV("%s: HAL buffer fmt: %x usage: %" PRIx64 " ptr: %p", __FUNCTION__,
         halBuf.format, static_cast<uint64_t>(halBuf.usage), halBuf.bufPtr);
-  ALOGV("%s: YV12 buffer %d x %d", __FUNCTION__, mYu12Frame->mWidth,
-        mYu12Frame->mHeight);
+  ALOGV("%s: YV12 buffer %d x %d", __FUNCTION__, inSz.width, inSz.height);
 
   int jpegQuality, thumbQuality;
   Size thumbSize;
@@ -3120,7 +3134,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::createJpegLocked(
 
   YCbCrLayout yu12Thumb;
   if (outputThumbnail) {
-    ret = cropAndScaleThumbLocked(mYu12Frame, thumbSize, &yu12Thumb);
+    ret = cropAndScaleThumbLocked(in, inSz, thumbSize, &yu12Thumb);
 
     if (ret != 0) {
       return lfail("%s: crop and scale thumbnail failed!", __FUNCTION__);
@@ -3128,7 +3142,7 @@ int VirtioMediaCameraDeviceSession::OutputThread::createJpegLocked(
   }
 
   /* Scale and crop main jpeg */
-  ret = cropAndScaleLocked(mYu12Frame, jpegSize, &yu12Main);
+  ret = cropAndScaleLocked(in, inSz, jpegSize, &yu12Main);
 
   if (ret != 0) {
     return lfail("%s: crop and scale main failed!", __FUNCTION__);
@@ -3247,8 +3261,10 @@ bool VirtioMediaCameraDeviceSession::OutputThread::threadLoop() {
   }
 
   std::unique_lock<std::mutex> lk(mBufferLock);
-  // Copy the input V4L2 YU12 frame into mYu12Frame.
-  // TODO: see if we can save some computation by converting to YV12 here
+  // The YU12 frame the output buffers are produced from: the V4L2 frame
+  // itself, or mYu12Frame while the camera is muted.
+  YCbCrLayout yu12Layout;
+  const Size yu12Size{mYu12Frame->mWidth, mYu12Frame->mHeight};
 
   // Process camera mute state
   auto testPatternMode = req->setting.find(ANDROID_SENSOR_TEST_PATTERN_MODE);
@@ -3286,11 +3302,11 @@ bool VirtioMediaCameraDeviceSession::OutputThread::threadLoop() {
         static_cast<uint8_t*>(mYu12FrameLayout.y), mYu12FrameLayout.yStride,
         static_cast<uint8_t*>(mYu12FrameLayout.cb), mYu12FrameLayout.cStride,
         static_cast<uint8_t*>(mYu12FrameLayout.cr), mYu12FrameLayout.cStride, 0,
-        0, mYu12Frame->mWidth, mYu12Frame->mHeight, mYu12Frame->mWidth,
-        mYu12Frame->mHeight, libyuv::kRotate0, libyuv::FOURCC_RAW);
+        0, yu12Size.width, yu12Size.height, yu12Size.width, yu12Size.height,
+        libyuv::kRotate0, libyuv::FOURCC_RAW);
     ATRACE_END();
+    yu12Layout = mYu12FrameLayout;
   } else {
-    ATRACE_BEGIN("YU12copy");
     std::shared_ptr<V4L2Frame> v4l2Frame =
         std::static_pointer_cast<V4L2Frame>(req->frameIn);
     uint8_t *y = nullptr, *cb = nullptr, *cr = nullptr;
@@ -3300,32 +3316,33 @@ bool VirtioMediaCameraDeviceSession::OutputThread::threadLoop() {
         v4l2Frame->getPlaneData(2, &cr, &cr_size) != 0) {
       return onDeviceError("%s: YUV420M must have 3 planes", __FUNCTION__);
     }
+    const uint32_t y_stride = v4l2Frame->mBytesPerLine[0];
+    const uint32_t c_stride = v4l2Frame->mBytesPerLine[1];
+    if (v4l2Frame->mBytesPerLine[2] != c_stride) {
+      return onDeviceError("%s: YUV420M Cb and Cr strides differ (%u, %u)",
+                           __FUNCTION__, c_stride, v4l2Frame->mBytesPerLine[2]);
+    }
     // Explicit bounds check to prevent SIGSEGV on truncated V4L2 payloads
-    size_t min_y_size = v4l2Frame->mBytesPerLine[0] * mYu12Frame->mHeight;
-    size_t min_cb_size =
-        v4l2Frame->mBytesPerLine[1] * (mYu12Frame->mHeight / 2);
-    size_t min_cr_size =
-        v4l2Frame->mBytesPerLine[2] * (mYu12Frame->mHeight / 2);
-    if (y_size < min_y_size || cb_size < min_cb_size || cr_size < min_cr_size) {
+    size_t min_y_size = y_stride * yu12Size.height;
+    size_t min_c_size = c_stride * (yu12Size.height / 2);
+    if (y_size < min_y_size || cb_size < min_c_size || cr_size < min_c_size) {
       return onDeviceError(
           "%s: Dequeued YUV420M planes truncated (Y:%zu<%zu, Cb:%zu<%zu, "
           "Cr:%zu<%zu)",
-          __FUNCTION__, y_size, min_y_size, cb_size, min_cb_size, cr_size,
-          min_cr_size);
+          __FUNCTION__, y_size, min_y_size, cb_size, min_c_size, cr_size,
+          min_c_size);
     }
 
-    res = libyuv::I420Copy(
-        y, v4l2Frame->mBytesPerLine[0], cb, v4l2Frame->mBytesPerLine[1], cr,
-        v4l2Frame->mBytesPerLine[2], static_cast<uint8_t*>(mYu12FrameLayout.y),
-        mYu12FrameLayout.yStride, static_cast<uint8_t*>(mYu12FrameLayout.cb),
-        mYu12FrameLayout.cStride, static_cast<uint8_t*>(mYu12FrameLayout.cr),
-        mYu12FrameLayout.cStride, mYu12Frame->mWidth, mYu12Frame->mHeight);
-    ATRACE_END();
+    yu12Layout = {.y = y,
+                  .cb = cb,
+                  .cr = cr,
+                  .yStride = y_stride,
+                  .cStride = c_stride,
+                  .chromaStep = 1};
   }
 
   if (res != 0) {
-    // For some webcam, the first few V4L2 frames might be malformed...
-    ALOGE("%s: Convert V4L2 frame to YU12 failed! res %d", __FUNCTION__, res);
+    ALOGE("%s: Convert mute pattern to YU12 failed! res %d", __FUNCTION__, res);
 
     ATRACE_BEGIN("Wait for BufferRequest done");
     res = waitForBufferRequestDone(&req->buffers);
@@ -3388,7 +3405,7 @@ bool VirtioMediaCameraDeviceSession::OutputThread::threadLoop() {
     // Gralloc lockYCbCr the buffer
     switch (halBuf.format) {
       case PixelFormat::BLOB: {
-        int ret = createJpegLocked(halBuf, req->setting);
+        int ret = createJpegLocked(yu12Layout, yu12Size, halBuf, req->setting);
 
         if (ret != 0) {
           lk.unlock();
@@ -3426,8 +3443,9 @@ bool VirtioMediaCameraDeviceSession::OutputThread::threadLoop() {
 
         YCbCrLayout cropAndScaled;
         ATRACE_BEGIN("cropAndScaleLocked");
-        int ret = cropAndScaleLocked(
-            mYu12Frame, Size{halBuf.width, halBuf.height}, &cropAndScaled);
+        int ret = cropAndScaleLocked(yu12Layout, yu12Size,
+                                     Size{halBuf.width, halBuf.height},
+                                     &cropAndScaled);
         ATRACE_END();
         if (ret != 0) {
           lk.unlock();

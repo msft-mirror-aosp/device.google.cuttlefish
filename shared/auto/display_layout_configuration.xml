@@ -20,11 +20,14 @@
   Display layout shared by the single-display (config=auto) and the runtime
   multi-display (config=auto_md + androidboot.product.profile=mumd) boots.
 
+  Fixed physical display addresses (instead of <port>) match Cuttlefish's
+  built-in displays without port-only fallback matching, so simulated external
+  overlay displays on the same port number are not mapped onto these slots.
   Entries for displays that are not connected are skipped by
-  LogicalDisplayMapper, so with only two displays this is equivalent to having
-  no layout file: port 0 is the default display and the cluster on port 1 stays
-  in the default display group. With four displays each passenger display gets
-  its own display group so that it can be powered on/off independently.
+  LogicalDisplayMapper, so with only two displays display 0 is the default
+  display and the cluster remains on display 1 in the default display group.
+  With four displays each passenger display gets its own display group so that
+  it can be powered on/off independently.
 -->
 <layouts>
   <layout>
@@ -33,22 +36,22 @@
 
     <!-- Driver display -->
     <display enabled="true" defaultDisplay="true">
-      <port>0</port>
+      <address>4619827353912518656</address>
     </display>
 
     <!-- Cluster display (default display group) -->
     <display enabled="true" defaultDisplay="false">
-      <port>1</port>
+      <address>4619827353912518657</address>
     </display>
 
     <!-- 1st passenger display -->
     <display enabled="true" defaultDisplay="false" displayGroup="passenger_display2">
-      <port>2</port>
+      <address>4619827353912518658</address>
     </display>
 
     <!-- 2nd passenger display -->
     <display enabled="true" defaultDisplay="false" displayGroup="passenger_display3">
-      <port>3</port>
+      <address>4619827353912518659</address>
     </display>
   </layout>
 </layouts>

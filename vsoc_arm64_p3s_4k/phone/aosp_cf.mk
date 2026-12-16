@@ -23,3 +23,6 @@ $(call inherit-product, device/google/cuttlefish/vsoc_arm64_pgagnostic/phone/aos
 PRODUCT_NAME := aosp_cf_arm64_phone_p3s_4k
 PRODUCT_DEVICE := vsoc_arm64_p3s_4k
 PRODUCT_MODEL := Cuttlefish arm64 phone 64-bit only p3s 4k
+
+PRODUCT_PRODUCT_PROPERTIES += \
+    bionic.linker.16kb.app_compat.enabled=fatal

@@ -225,15 +225,19 @@ class VirtioMediaCameraDeviceSession
     void signalRequestDone();
 
     int cropAndScaleLocked(
-        std::shared_ptr<AllocatedFrame>& in, const Size& outSize,
+        const ::android::hardware::graphics::mapper::V2_0::YCbCrLayout& in,
+        const Size& inSize, const Size& outSize,
         ::android::hardware::graphics::mapper::V2_0::YCbCrLayout* out);
 
     int cropAndScaleThumbLocked(
-        std::shared_ptr<AllocatedFrame>& in, const Size& outSize,
+        const ::android::hardware::graphics::mapper::V2_0::YCbCrLayout& in,
+        const Size& inSize, const Size& outSize,
         ::android::hardware::graphics::mapper::V2_0::YCbCrLayout* out);
 
-    int createJpegLocked(HalStreamBuffer& halBuf,
-                         const common::V1_0::helper::CameraMetadata& settings);
+    int createJpegLocked(
+        const ::android::hardware::graphics::mapper::V2_0::YCbCrLayout& in,
+        const Size& inSize, HalStreamBuffer& halBuf,
+        const common::V1_0::helper::CameraMetadata& settings);
 
     void clearIntermediateBuffers();
 
@@ -253,7 +257,6 @@ class VirtioMediaCameraDeviceSession
     uint32_t mProcessingFrameNumber = 0;
 
     // V4L2 frameIn
-    // (Copy)-> mYu12Frame
     // (Scale)-> mScaledYu12Frames
     // (Format convert) -> output gralloc frames
     mutable std::mutex mBufferLock;  // Protect access to intermediate buffers

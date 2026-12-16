@@ -13,8 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Disable scalable UI landscape config by default
-FORCE_SKIP_DEWD_LANDSCAPE_CONFIG := true
+# Use the ScalableUI distant display configuration (CarReferenceDistantDynamicRRO): the distant
+# display is driven by CarSystemUI instead of the legacy CarDistantDisplaySystemUI. This overrides
+# the optional default (ro.boot.car.dewd.config?=maindynamic) of systemui_sample_rros.mk.
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.boot.car.dewd.config=maindistantdynamic
 
 # AOSP Car UI Distant Display Cuttlefish Target
 TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/auto_dd/android-info.txt
@@ -28,7 +31,7 @@ PRODUCT_PACKAGE_OVERLAYS += \
 EMULATOR_DYNAMIC_MULTIDISPLAY_CONFIG := false
 BUILD_EMULATOR_CLUSTER_DISPLAY := true
 
-PRODUCT_SYSTEM_PROPERTIES += \
+PRODUCT_PRODUCT_PROPERTIES += \
     ro.emulator.car.distantdisplay=true
 
 $(call inherit-product, packages/services/Car/car_product/distant_display/apps/car_ui_distant_display_apps.mk)

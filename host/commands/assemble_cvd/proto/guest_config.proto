@@ -132,6 +132,9 @@ message Virtualization {
 
   // An optional path to a Titan C (ti50) security chip emulator binary.
   string ti50_emulator_path = 2;
+
+  // OpenDICE handover configuration for the guest.
+  OpenDice open_dice = 4;
 }
 
 // Specifies the type of the emulated device
@@ -148,6 +151,29 @@ enum DeviceType {
 
 // The presence of this field in the proto indicates the lights HAL is enabled.
 message Lights {}
+
+message MemoryRegion {
+  // Base guest physical address.
+  uint64 addr = 1;
+
+  // Size of the memory region in bytes.
+  uint64 size = 2;
+}
+
+message OpenDice {
+  // Guest physical memory region where the DICE handover blob is mapped.
+  MemoryRegion memory = 1;
+
+  // Firmware table describing the DICE handover region to the guest.
+  // Relative paths are resolved against system_image_dir.
+  oneof firmware_table {
+    // Path to the ACPI table (used on x86_64 guests).
+    string acpi_table = 2;
+
+    // Path to the device tree overlay (used on arm64/riscv64 guests).
+    string device_tree_overlay = 3;
+  }
+}
 
 // GuestConfigFile represents the configuration for a Cuttlefish guest device,
 // typically parsed from a cuttlefish-guest-config.txtpb file. It defines the

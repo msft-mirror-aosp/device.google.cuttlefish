@@ -1,6 +1,7 @@
 {
-	"display0": "width=1080,height=600,dpi=120",
-	"display1": "width=4000,height=800,dpi=160",
+	"display0": "width=1920,height=1080,dpi=140",
+	"display1": "width=400,height=600,dpi=120",
+	"display2": "width=4000,height=800,dpi=160",
 	"memory_mb" : 8096,
 	"enable_vhal_proxy_server": true
 }

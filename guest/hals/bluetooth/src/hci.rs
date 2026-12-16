@@ -62,9 +62,11 @@ pub struct BluetoothHci {
 /// Configure a file descriptor as raw fd.
 fn make_raw(file: fs::File) -> std::io::Result<fs::File> {
     use nix::sys::termios::*;
-    let mut attrs = tcgetattr(&file)?;
-    cfmakeraw(&mut attrs);
-    tcsetattr(&file, SetArg::TCSANOW, &attrs)?;
+    if nix::unistd::isatty(&file)? {
+        let mut attrs = tcgetattr(&file)?;
+        cfmakeraw(&mut attrs);
+        tcsetattr(&file, SetArg::TCSANOW, &attrs)?;
+    }
     Ok(file)
 }
 
