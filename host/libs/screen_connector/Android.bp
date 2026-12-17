@@ -44,3 +44,33 @@ cc_library {
     ],
     defaults: ["cuttlefish_buildhost_only"],
 }
+
+cc_test_host {
+    name: "libcuttlefish_screen_connector_test",
+    srcs: [
+        "composition_manager_test.cpp",
+    ],
+    shared_libs: [
+        "libbase",
+        "libcrypto",
+        "libcuttlefish_fs",
+        "libfruit",
+        "libgflags",
+        "libjsoncpp",
+        "liblog",
+        "libprotobuf-cpp-full",
+        "libyuv",
+        "libz",
+    ],
+    static_libs: [
+        "libcuttlefish_guest_config_proto",
+        "libcuttlefish_host_config",
+        "libcuttlefish_screen_connector",
+        "libcuttlefish_utils",
+    ],
+    defaults: ["cuttlefish_buildhost_only"],
+    test_suites: ["general-tests"],
+    test_options: {
+        unit_test: true,
+    },
+}
