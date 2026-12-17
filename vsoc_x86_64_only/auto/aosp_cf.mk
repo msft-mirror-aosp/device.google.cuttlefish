@@ -18,17 +18,19 @@
 # All components inherited here go to system image
 #
 
+CAR_TARGET_ARCH ?= x86_64
+
 # Variable for elsewhere choosing the appropriate products based on HSUM status.
-# Ensure this is set before inheriting car_generic_system.mk (which includes handheld_system.mk)
+# Ensure this is set before inheriting the AAOS SSI /system makefile (which includes handheld_system.mk)
 PRODUCT_USE_HSUM?=true
 
 # CF targets set the ro.hw_timeout_multiplier property in the init script using the value
 # specified on the command line in assemble_cvd
-# NOTE: This must be set before inheriting car_generic_system.mk
+# NOTE: This must be set before inheriting the AAOS SSI /system makefile
 USE_DEFAULT_HW_TIMEOUT_MULTIPLIER?=false
 
 ifeq ($(RELEASE_CAR_SDV_ENABLE_INTEGRATION),true)
-    # NOTE: This must be set before inheriting car_generic_system.mk to allow the
+    # NOTE: This must be set before inheriting the AAOS SSI /system makefile to allow the
     # inclusion of SDV components that go to system image
     ENABLE_SDV_INTEGRATION ?= true
 endif
@@ -37,14 +39,22 @@ endif
 # androidboot.product.profile=mumd (see
 # packages/services/Car/car_product/dewd/unified/mumd/rro.mk). Both knobs only
 # add packages that stay idle unless the MUMD RROs are active.
-# NOTE: These must be set before inheriting car_generic_system.mk / car_product.mk.
+# NOTE: These must be set before inheriting car_system_ext.mk / car_product.mk.
 ENABLE_CLUSTER_OS_DOUBLE_RUNTIME ?= true
 ENABLE_PASSENGER_SYSTEMUI_RRO ?= true
 
-$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
-$(call inherit-product, packages/services/Car/car_product/build/car_generic_system.mk)
+# TODO(b/586999433): Hold off Soong /system SSI cutover and strict
+# artifact-path enforcement for SDV/DS targets and builds with SDV integration
+# on /system (e.g., when RELEASE_CAR_SDV_ENABLE_INTEGRATION=true in
+# trunk_staging) until SDV adds Soong SSI parity or moves off /system.
+ifneq (,$(filter %_auto_sdv %_auto_ds,$(TARGET_PRODUCT))$(filter true,$(ENABLE_SDV_INTEGRATION)))
+AAOS_SSI_SYSTEM_MODE := legacy
+AAOS_SSI_SYSTEM_MAKEFILE :=
+endif
 
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := true
+# Dispatched via AAOS_SSI_SYSTEM_MODE (default: aosp); see
+# packages/services/Car/car_product/build/ssi/README.md.
+include packages/services/Car/car_product/build/ssi/aaos_ssi_system_dispatch.mk
 
 #
 # Allow audio tracks and Audio HAL streams to run in real time priority

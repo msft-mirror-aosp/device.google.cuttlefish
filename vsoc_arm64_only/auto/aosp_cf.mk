@@ -15,13 +15,15 @@
 #
 
 
+CAR_TARGET_ARCH ?= arm64
+
 # CF targets set the ro.hw_timeout_multiplier property in the init script using the value
 # specified on the command line in assemble_cvd
-# NOTE: This must be set before inheriting car_generic_system.mk
+# NOTE: This must be set before inheriting the AAOS SSI /system makefile
 USE_DEFAULT_HW_TIMEOUT_MULTIPLIER?=false
 
 ifeq ($(RELEASE_CAR_SDV_ENABLE_INTEGRATION),true)
-    # NOTE: This must be set before inheriting car_generic_system.mk to allow the
+    # NOTE: This must be set before inheriting the AAOS SSI /system makefile to allow the
     # inclusion of SDV components that go to system image
     ENABLE_SDV_INTEGRATION ?= true
 endif
@@ -29,10 +31,18 @@ endif
 #
 # All components inherited here go to system image
 #
-$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
-$(call inherit-product, packages/services/Car/car_product/build/car_generic_system.mk)
+# TODO(b/586999433): Hold off Soong /system SSI cutover and strict
+# artifact-path enforcement for SDV/DS targets and builds with SDV integration
+# on /system (e.g., when RELEASE_CAR_SDV_ENABLE_INTEGRATION=true in
+# trunk_staging) until SDV adds Soong SSI parity or moves off /system.
+ifneq (,$(filter %_auto_sdv %_auto_ds,$(TARGET_PRODUCT))$(filter true,$(ENABLE_SDV_INTEGRATION)))
+AAOS_SSI_SYSTEM_MODE := legacy
+AAOS_SSI_SYSTEM_MAKEFILE :=
+endif
 
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := true
+# Dispatched via AAOS_SSI_SYSTEM_MODE (default: aosp); see
+# packages/services/Car/car_product/build/ssi/README.md.
+include packages/services/Car/car_product/build/ssi/aaos_ssi_system_dispatch.mk
 
 #
 # All components inherited here go to system_ext image
