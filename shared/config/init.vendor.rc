@@ -1,3 +1,21 @@
+on early-init && property:ro.boot.virtio_console_multiport.bluetooth=1
+    symlink /dev/virtio-ports/bluetooth /dev/bluetooth0
+
+on early-init && property:ro.boot.virtio_console_multiport.bluetooth=
+    symlink /dev/hvc5 /dev/bluetooth0
+
+on early-init && property:ro.boot.virtio_console_multiport.uwb=1
+    symlink /dev/virtio-ports/uwb /dev/uwb0
+
+on early-init && property:ro.boot.virtio_console_multiport.uwb=
+    symlink /dev/hvc9 /dev/uwb0
+
+on early-init && property:ro.boot.virtio_console_multiport.nfc=1
+    symlink /dev/virtio-ports/nfc /dev/nfc_nci
+
+on early-init && property:ro.boot.virtio_console_multiport.nfc=
+    symlink /dev/hvc12 /dev/nfc_nci
+
 on early-init
 #    loglevel 8
 
@@ -94,7 +112,6 @@ on boot
     setprop ro.hardware.audio.primary goldfish
     symlink /dev/hvc6 /dev/gnss0
     symlink /dev/hvc7 /dev/gnss1
-    symlink /dev/hvc12 /dev/nfc_nci
     start nfc_hal_service
 
 on property:sys.boot_completed=1

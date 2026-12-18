@@ -62,4 +62,4 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_CHARACTERISTICS := nosdcard,watch
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/wear/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/wear/android-info.txt

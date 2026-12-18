@@ -29,6 +29,11 @@
 
 namespace cuttlefish {
 
+// Composites a premultiplied-alpha RGBA/BGRA overlay onto an opaque base frame
+// in-place using Porter-Duff SrcOver.
+void alpha_blend_layer(std::uint8_t* frame_pixels, std::uint32_t h,
+                       std::uint32_t w, const std::uint8_t* overlay);
+
 class CompositionManager {
  public:
   struct DisplayOverlay {

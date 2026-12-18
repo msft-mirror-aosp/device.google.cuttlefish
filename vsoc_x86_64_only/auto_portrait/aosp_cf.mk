@@ -20,7 +20,7 @@ FORCE_SKIP_DEWD_LANDSCAPE_CONFIG := true
 
 # AOSP Car UI Portrait Cuttlefish Target
 
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/auto_portrait/android-info.txt
+TARGET_BOARD_INFO_FILES += device/google/cuttlefish/shared/auto_portrait/android-info.txt
 
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/shared/auto_portrait/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml
@@ -37,9 +37,6 @@ DISABLE_CAR_PRODUCT_VISUAL_OVERLAY := true
 # Copy additional files
 PRODUCT_COPY_FILES += \
     packages/services/Car/car_product/car_ui_portrait/bootanimation/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
-
-# Disable shared system image checking
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
 
 $(call inherit-product, device/google/cuttlefish/vsoc_x86_64_only/auto/aosp_cf.mk)
 

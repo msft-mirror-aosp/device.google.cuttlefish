@@ -222,7 +222,7 @@ bool WriteDepsToFile(
     }
     ss << "\n";
   }
-  if (!android::base::WriteStringToFile(ss.str(), output_path)) {
+  if (!android::base::WriteStringToFile(ss.view(), output_path)) {
     PLOG(ERROR) << "Failed to write modules.dep to " << output_path;
     return false;
   }

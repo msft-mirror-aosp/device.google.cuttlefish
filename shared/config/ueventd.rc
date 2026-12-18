@@ -1,3 +1,7 @@
+subsystem virtio-ports
+    devname sys_name
+    dirname /dev/virtio-ports
+
 # virtio-gpu
 /dev/dri/card0 0666 system graphics
 /dev/dri/controlD64 0666 system graphics
@@ -23,6 +27,7 @@
 
 # bluetooth
 /dev/hvc5 0660 bluetooth bluetooth
+/dev/virtio-ports/bluetooth 0660 bluetooth bluetooth
 /dev/vhci 0660 bluetooth bluetooth
 
 # gnss hal can access hvc6/hvc7
@@ -34,6 +39,7 @@
 
 # uwb
 /dev/hvc9 0660 uwb uwb
+/dev/virtio-ports/uwb 0660 uwb uwb
 
 # oemlock
 /dev/hvc10 0660 hsm hsm
@@ -43,6 +49,7 @@
 
 # NFC
 /dev/hvc12 0666 nfc nfc
+/dev/virtio-ports/nfc 0660 nfc nfc
 
 # Weaver
 /dev/hvc13 0660 system system

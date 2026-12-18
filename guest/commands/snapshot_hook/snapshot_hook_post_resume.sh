@@ -19,12 +19,25 @@
 
 set -eux
 
-/system/bin/cmd bluetooth_manager enable
-/system/bin/cmd uwb enable-uwb
-set +e
-if /system/bin/cmd nfc status >/dev/null 2>&1; then
+check_service() {
+  case "$(/system/bin/service check "$1")" in
+    "Service $1: found") return 0 ;;
+    "Service $1: not found") return 1 ;;
+    *)
+      echo "Failed to check service: $1" >&2
+      exit 1
+      ;;
+  esac
+}
+
+if check_service bluetooth_manager; then
+  /system/bin/cmd bluetooth_manager enable
+fi
+
+if check_service uwb; then
+  /system/bin/cmd uwb enable-uwb
+fi
+
+if check_service nfc; then
   /system/bin/cmd nfc enable-nfc
 fi
-set -e
-
-

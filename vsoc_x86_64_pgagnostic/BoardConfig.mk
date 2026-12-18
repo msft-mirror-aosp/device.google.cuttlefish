@@ -58,4 +58,6 @@ ifneq ($(BOARD_IS_AUTOMOTIVE), true)
 endif
 
 # Override for gfxstream support
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/x86_16kb/android-info.txt
+TARGET_BOARD_INFO_FILES := \
+    device/google/cuttlefish/shared/x86_16kb/android-info.txt \
+    $(filter-out %/android-info.txt,$(TARGET_BOARD_INFO_FILES))

@@ -36,6 +36,9 @@
 #include <media/stagefright/foundation/MediaDefs.h>
 
 #include "guest/hals/codec2/CuttlefishComponentStore.h"
+#ifdef CUTTLEFISH_C2_SINK_MODE
+#include "guest/hals/codec2/CuttlefishResourceIds.h"
+#endif
 
 namespace android {
 
@@ -46,7 +49,35 @@ constexpr uint32_t kDefaultOutputDelay = 8;
 constexpr uint32_t kMaxOutputDelay = 16;
 constexpr size_t kMinInputBufferSize = 2 * 1024 * 1024;
 #ifdef CUTTLEFISH_C2_SINK_MODE
-thread_local bool gAllowInternalTunneledModeChange = false;
+// Matches C2InterfaceHelper::config() error status precedence.
+int configStatusPriority(c2_status_t status) {
+  switch (status) {
+    case C2_CORRUPTED:
+      return 6;
+    case C2_BLOCKING:
+      return 5;
+    case C2_TIMED_OUT:
+      return 4;
+    case C2_NO_MEMORY:
+      return 3;
+    case C2_BAD_VALUE:
+      return 2;
+    case C2_BAD_INDEX:
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+c2_status_t mergeConfigStatus(c2_status_t a, c2_status_t b) {
+  if (a == C2_OK) {
+    return b;
+  }
+  if (b == C2_OK) {
+    return a;
+  }
+  return configStatusPriority(a) >= configStatusPriority(b) ? a : b;
+}
 #endif
 
 bool isPlanarYUV420(const C2GraphicView& view) {
@@ -78,6 +109,10 @@ constexpr IVD_CONTROL_API_COMMAND_TYPE_T IVDEXT_CMD_CTL_SET_NUM_CORES =
 
 class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
  public:
+#ifdef CUTTLEFISH_C2_SINK_MODE
+  using TunneledMode = C2PortTunneledModeTuning::Struct;
+#endif
+
   explicit IntfImpl(const std::shared_ptr<C2ReflectorHelper>& helper)
       : SimpleInterface<void>::BaseParams(
             helper, COMPONENT_NAME, C2Component::KIND_DECODER,
@@ -250,44 +285,99 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
     // once media.c2 V3 is frozen.
     // SINK output mode (IComponent.configureVideoSink()); SIDEBAND is not
     // supported.
+    mNoneTunneledMode = C2PortTunneledModeTuning::output::AllocShared(
+        0u, TunneledMode::NONE, TunneledMode::REALTIME, std::vector<int32_t>{});
+    mSinkTunneledMode = C2PortTunneledModeTuning::output::AllocShared(
+        0u, TunneledMode::SINK, TunneledMode::REALTIME, std::vector<int32_t>{});
     addParameter(
         DefineParam(mTunneledMode, C2_PARAMKEY_TUNNELED_RENDER)
-            .withDefault(C2PortTunneledModeTuning::output::AllocShared(
-                0u, C2PortTunneledModeTuning::Struct::NONE,
-                C2PortTunneledModeTuning::Struct::REALTIME,
-                std::vector<int32_t>{}))
-            .withFields(
-                {C2F(mTunneledMode, m.mode)
-                     .oneOf({C2PortTunneledModeTuning::Struct::NONE,
-                             C2PortTunneledModeTuning::Struct::SINK}),
-                 C2F(mTunneledMode, m.syncType)
-                     .oneOf({C2PortTunneledModeTuning::Struct::REALTIME})})
-            .withSetter(TunneledModeSetter)
+            .withDefault(mNoneTunneledMode)
+            .withFields({C2F(mTunneledMode, m.mode)
+                             .oneOf({TunneledMode::NONE, TunneledMode::SINK}),
+                         C2F(mTunneledMode, m.syncType)
+                             .oneOf({TunneledMode::REALTIME})})
+            .withSetter(
+                InitOnlyStrictNoOpSetter<C2PortTunneledModeTuning::output>)
             .build());
+
+    initSinkResourceParameters(helper);
 #endif
   }
 
 #ifdef CUTTLEFISH_C2_SINK_MODE
-  // Clients can't change the mode: SINK is entered only by configureVideoSink()
-  // and left only by reset() or release() (C2Config.h).
-  static C2R TunneledModeSetter(
-      bool mayBlock, const C2P<C2PortTunneledModeTuning::output>& oldMe,
-      C2P<C2PortTunneledModeTuning::output>& me) {
-    (void)mayBlock;
-    if (me.v.m.mode != oldMe.v.m.mode && !gAllowInternalTunneledModeChange) {
-      me.set().m.mode = oldMe.v.m.mode;
-      // Not C2R::Ok().plus(...): plus() keeps the OK status, so config()
-      // would not return C2_BAD_VALUE.
-      return C2SettingResultBuilder::BadValue(me.F(me.v.m.mode));
-    }
+  // Used only during addParameter() registration; runtime config() writes for
+  // intercepted parameters are handled directly in IntfImpl::config(). The
+  // 3-argument signature preserves C2ParamDescriptor::isStrict() on
+  // mTunneledMode.
+  template <typename T>
+  static C2R InitOnlyStrictNoOpSetter(bool /*mayBlock*/,
+                                      const C2P<T>& /*oldMe*/, C2P<T>& /*me*/) {
     return C2R::Ok();
   }
 
-  // C2InterfaceHelper::Field::mustBe() returns C2ParamFieldValuesBuilder by
-  // value, slicing SupportedValuesBuilder before oneOf() runs, so
-  // C2InterfaceHelper::querySupportedValues() falls back to POSSIBLE values.
-  // Restrict CURRENT supported values of mTunneledMode->m.mode to the active
-  // mode here while keeping POSSIBLE as {NONE, SINK}.
+  // Registers C2ResourcesNeededTuning as read-only via .calculatedAs() without
+  // running a C2InterfaceHelper calculator; its flex value is switched directly
+  // in IntfImpl::config() and resetSinkMode() atomically with mTunneledMode.
+  template <typename T>
+  static C2R InitOnlyNoOpSetter(bool /*mayBlock*/, C2P<T>& /*me*/) {
+    return C2R::Ok();
+  }
+
+  c2_status_t config(
+      const std::vector<C2Param*>& params, c2_blocking_t mayBlock,
+      std::vector<std::unique_ptr<C2SettingResult>>* const failures,
+      bool updateParams = true,
+      std::vector<std::shared_ptr<C2Param>>* changes = nullptr) override {
+    c2_status_t err = C2_OK;
+    std::vector<C2Param*> otherParams;
+    std::vector<C2Param*> interceptedParams;
+    otherParams.reserve(params.size());
+    for (C2Param* p : params) {
+      if (p == nullptr) {
+        err = mergeConfigStatus(err, C2_BAD_VALUE);
+      } else if (*p &&
+                 (p->index() == C2PortTunneledModeTuning::output::PARAM_TYPE ||
+                  p->index() == C2ResourcesNeededTuning::PARAM_TYPE)) {
+        interceptedParams.push_back(p);
+      } else {
+        otherParams.push_back(p);
+      }
+    }
+
+    if (!otherParams.empty()) {
+      err = mergeConfigStatus(
+          err, C2InterfaceHelper::config(otherParams, mayBlock, failures,
+                                         updateParams, changes));
+    }
+    if (!interceptedParams.empty()) {
+      Lock l = lock();
+      for (C2Param* p : interceptedParams) {
+        const c2_status_t paramErr =
+            (p->index() == C2PortTunneledModeTuning::output::PARAM_TYPE)
+                ? configTunneledModeLocked(p, failures, updateParams, changes)
+                : configResourcesNeededLocked(p, failures, updateParams);
+        err = mergeConfigStatus(err, paramErr);
+      }
+    }
+    return err;
+  }
+
+  // Returns CURRENT supported values for mTunneledMode->m.mode under mMutex:
+  // {NONE} after release(), {SINK} while in SINK mode, and {NONE, SINK} while
+  // in NONE.
+  C2FieldSupportedValues computeCurrentTunneledModesLocked() const {
+    if (mReleased) {
+      return C2FieldSupportedValues(false, {TunneledMode::NONE});
+    }
+    if (isSinkModeLocked()) {
+      return C2FieldSupportedValues(false, {TunneledMode::SINK});
+    }
+    return C2FieldSupportedValues(false,
+                                  {TunneledMode::NONE, TunneledMode::SINK});
+  }
+
+  // Restricts CURRENT supported values of mTunneledMode->m.mode while keeping
+  // POSSIBLE as {NONE, SINK}.
   c2_status_t querySupportedValues(
       std::vector<C2FieldSupportedValuesQuery>& fields,
       c2_blocking_t mayBlock) const {
@@ -301,37 +391,40 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
     }
     const C2ParamField modeField =
         C2ParamField::Make(*mTunneledMode, mTunneledMode->m.mode);
-    const C2PortTunneledModeTuning::Struct::mode_t currentMode =
-        mTunneledMode->m.mode;
+    const C2FieldSupportedValues currentModes =
+        computeCurrentTunneledModesLocked();
     l.unlock();
     for (C2FieldSupportedValuesQuery& query : fields) {
       if (query.status == C2_OK &&
           query.type() == C2FieldSupportedValuesQuery::CURRENT &&
           query.field() == modeField) {
-        query.values = C2FieldSupportedValues(false, {currentMode});
+        query.values = currentModes;
       }
     }
     return C2_OK;
   }
 
-  // Updates both the reported mode and its CURRENT supported values through
-  // C2InterfaceHelper::config(); do not hold IntfImpl::Lock across this call.
-  c2_status_t setSinkMode(bool sink) {
-    std::unique_ptr<C2PortTunneledModeTuning::output> param =
-        C2PortTunneledModeTuning::output::AllocUnique(
-            0u,
-            sink ? C2PortTunneledModeTuning::Struct::SINK
-                 : C2PortTunneledModeTuning::Struct::NONE,
-            C2PortTunneledModeTuning::Struct::REALTIME, std::vector<int32_t>{});
-    if (!param) {
-      return C2_NO_MEMORY;
-    }
-    gAllowInternalTunneledModeChange = true;
-    std::vector<std::unique_ptr<C2SettingResult>> failures;
-    c2_status_t err = config({param.get()}, C2_MAY_BLOCK, &failures);
-    gAllowInternalTunneledModeChange = false;
-    return err;
+  bool isSinkMode() const {
+    Lock l = lock();
+    return isSinkModeLocked();
   }
+
+  void markReleased() {
+    Lock l = lock();
+    mReleased = true;
+  }
+
+  // Clears SINK mode and sink-path needed resources back to NONE on
+  // reset()/release().
+  void resetSinkMode() {
+    Lock l = lock();
+    mTunneledMode = mNoneTunneledMode;
+    updateResourcesNeededLocked(TunneledMode::NONE);
+  }
+#else
+  bool isSinkMode() const { return false; }
+  void markReleased() {}
+  void resetSinkMode() {}
 #endif
 
   static C2R SizeSetter(bool mayBlock,
@@ -441,6 +534,120 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
   }
 
  private:
+#ifdef CUTTLEFISH_C2_SINK_MODE
+  void initSinkResourceParameters(
+      const std::shared_ptr<C2ReflectorHelper>& helper) {
+    helper->addStructDescriptors<C2SystemResourceStruct>();
+    mNoneResourcesNeeded = C2ResourcesNeededTuning::AllocShared(0);
+    const std::vector<C2SystemResourceStruct> sinkResources = {
+        C2SystemResourceStruct(kCuttlefishSinkResourceId, C2Config::CONST,
+                               kCuttlefishSinkResourcePerDecoder),
+    };
+    mSinkResourcesNeeded = C2ResourcesNeededTuning::AllocShared(
+        sinkResources.size(), sinkResources);
+
+    addParameter(DefineParam(mResourcesNeeded, C2_PARAMKEY_RESOURCES_NEEDED)
+                     .withDefault(mNoneResourcesNeeded)
+                     .withFields({
+                         C2F(mResourcesNeeded, m.values[0].id).any(),
+                         C2F(mResourcesNeeded, m.values[0].kind).any(),
+                         C2F(mResourcesNeeded, m.values[0].amount).any(),
+                     })
+                     .calculatedAs(InitOnlyNoOpSetter<C2ResourcesNeededTuning>)
+                     .build());
+  }
+
+  // Clients set mode_t::SINK via config() while stopped (before start(), or
+  // after stop() or reset()); SIDEBAND is unsupported, and syncType/syncId are
+  // ignored. Re-setting mode_t::SINK in SINK is a no-op; a late config(SINK)
+  // while running is accepted here without changing the active run's output
+  // path (latched at start() in mRunInSinkMode and mSinkOutput). Requesting
+  // unsupported modes (e.g. SIDEBAND), entering SINK after release(), or
+  // leaving SINK via config() fails with C2_BAD_VALUE without changing the
+  // active mode (C2Config.h).
+  c2_status_t configTunneledModeLocked(
+      C2Param* p, std::vector<std::unique_ptr<C2SettingResult>>* const failures,
+      bool updateParams, std::vector<std::shared_ptr<C2Param>>* changes) {
+    const C2PortTunneledModeTuning::output* typed =
+        C2PortTunneledModeTuning::output::From(p);
+    if (typed == nullptr) {
+      p->invalidate();
+      return C2_BAD_VALUE;
+    }
+    const TunneledMode::mode_t oldMode =
+        mTunneledMode ? mTunneledMode->m.mode : TunneledMode::NONE;
+    const TunneledMode::mode_t newMode = typed->m.mode;
+
+    c2_status_t status = C2_OK;
+    if (newMode == oldMode) {
+      status = C2_OK;
+    } else if (oldMode == TunneledMode::NONE && newMode == TunneledMode::SINK &&
+               !mReleased) {
+      mTunneledMode = mSinkTunneledMode;
+      updateResourcesNeededLocked(TunneledMode::SINK);
+      if (changes != nullptr) {
+        if (mTunneledMode) {
+          changes->push_back(mTunneledMode);
+        }
+        if (mResourcesNeeded) {
+          changes->push_back(mResourcesNeeded);
+        }
+      }
+      status = C2_OK;
+    } else {
+      if (failures != nullptr && mTunneledMode) {
+        failures->push_back(
+            std::make_unique<C2SettingResult>(C2SettingResultBuilder::BadValue(
+                C2ParamField::Make(*mTunneledMode, mTunneledMode->m.mode))));
+      }
+      status = C2_BAD_VALUE;
+    }
+
+    if (updateParams && mTunneledMode) {
+      if (!p->updateFrom(*mTunneledMode)) {
+        p->invalidate();
+      }
+    }
+    return status;
+  }
+
+  // C2ResourcesNeededTuning is read-only to clients; intercepting writes under
+  // mMutex avoids C2InterfaceHelper overwriting mResourcesNeeded with a
+  // rejected flex param and keeps it synchronized atomically with
+  // mTunneledMode.
+  c2_status_t configResourcesNeededLocked(
+      C2Param* p, std::vector<std::unique_ptr<C2SettingResult>>* const failures,
+      bool updateParams) {
+    const C2ResourcesNeededTuning* typed = C2ResourcesNeededTuning::From(p);
+    if (typed == nullptr) {
+      p->invalidate();
+      return C2_BAD_VALUE;
+    }
+    if (mResourcesNeeded && *typed == *mResourcesNeeded) {
+      return C2_OK;
+    }
+    if (failures != nullptr) {
+      failures->push_back(std::make_unique<C2SettingResult>(
+          C2SettingResultBuilder::ReadOnly(C2ParamField(p))));
+    }
+    if (updateParams && mResourcesNeeded) {
+      if (!p->updateFrom(*mResourcesNeeded)) {
+        p->invalidate();
+      }
+    }
+    return C2_BAD_VALUE;
+  }
+
+  void updateResourcesNeededLocked(TunneledMode::mode_t mode) {
+    mResourcesNeeded = (mode == TunneledMode::SINK) ? mSinkResourcesNeeded
+                                                    : mNoneResourcesNeeded;
+  }
+
+  bool isSinkModeLocked() const {
+    return mTunneledMode && mTunneledMode->m.mode == TunneledMode::SINK;
+  }
+#endif
+
   std::shared_ptr<C2StreamProfileLevelInfo::input> mProfileLevel;
   std::shared_ptr<C2StreamPictureSizeInfo::output> mSize;
   std::shared_ptr<C2StreamMaxPictureSizeTuning::output> mMaxSize;
@@ -452,6 +659,13 @@ class C2CuttlefishHevcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
   std::shared_ptr<C2StreamPixelFormatInfo::output> mPixelFormat;
 #ifdef CUTTLEFISH_C2_SINK_MODE
   std::shared_ptr<C2PortTunneledModeTuning::output> mTunneledMode;
+  std::shared_ptr<C2PortTunneledModeTuning::output> mNoneTunneledMode;
+  std::shared_ptr<C2PortTunneledModeTuning::output> mSinkTunneledMode;
+  std::shared_ptr<C2ResourcesNeededTuning> mResourcesNeeded;
+  std::shared_ptr<C2ResourcesNeededTuning> mNoneResourcesNeeded;
+  std::shared_ptr<C2ResourcesNeededTuning> mSinkResourcesNeeded;
+  // Protected by C2InterfaceHelper::mMutex.
+  bool mReleased = false;
 #endif
 };
 
@@ -505,37 +719,32 @@ c2_status_t C2CuttlefishHevcDec::setSinkOutput(SinkResolver resolveSink) {
   SinkOutput old;
   {
     std::lock_guard<std::mutex> lock(mSinkLock);
-    if (mRunning || mReleased) {
+    if (mStarting || mRunning || mReleased || !mIntf->isSinkMode()) {
       return C2_BAD_STATE;
     }
     std::optional<SinkOutput> sink = resolveSink ? resolveSink() : std::nullopt;
     if (!sink || !sink->queue) {
       return C2_BAD_VALUE;
     }
-    c2_status_t err = mIntf->setSinkMode(true);
-    if (err != C2_OK) {
-      return err;
-    }
     old = std::exchange(mSinkOutput, std::move(*sink));
   }
   // `old` (and the sink it holds) is released outside mSinkLock.
   return C2_OK;
 #else
-  std::lock_guard<std::mutex> lock(mSinkLock);
-  (void)mReleased;
   (void)resolveSink;
   return C2_OMITTED;
 #endif
 }
 
-void C2CuttlefishHevcDec::clearSinkOutput() {
+void C2CuttlefishHevcDec::clearRunAndSinkState() {
   SinkOutput old;
   {
     std::lock_guard<std::mutex> lock(mSinkLock);
+    mRunning = false;
+    mRunInSinkMode = false;
+    mFrameSinkEpochs.clear();
     old = std::exchange(mSinkOutput, {});
-#ifdef CUTTLEFISH_C2_SINK_MODE
-    (void)mIntf->setSinkMode(false);
-#endif
+    mIntf->resetSinkMode();
   }
   // `old` (and the sink it holds) is released outside mSinkLock.
 }
@@ -560,6 +769,11 @@ bool C2CuttlefishHevcDec::shouldAbortSinkWait(uint64_t sinkEpoch) const {
 C2CuttlefishHevcDec::SinkOutput C2CuttlefishHevcDec::getSinkOutput() {
   std::lock_guard<std::mutex> lock(mSinkLock);
   return mSinkOutput;
+}
+
+bool C2CuttlefishHevcDec::isUnboundSinkRun() {
+  std::lock_guard<std::mutex> lock(mSinkLock);
+  return mRunInSinkMode && !mSinkOutput.queue;
 }
 
 c2_status_t C2CuttlefishHevcDec::queue_nb(
@@ -625,30 +839,54 @@ c2_status_t C2CuttlefishHevcDec::flush_sm(
 }
 
 c2_status_t C2CuttlefishHevcDec::start() {
-  // Marked running before the base start() accepts work, so that a concurrent
-  // setSinkOutput() can't switch to SINK mode mid-stream. A failed start()
-  // rolls back only what this call set: start() on a running decoder fails
-  // with C2_BAD_STATE but leaves it running.
-  bool wasRunning;
+  // Fast duplicate-start check before blocking on mLifecycleLock (e.g. while
+  // another start() is inside SimpleC2Component::start()).
   {
     std::lock_guard<std::mutex> lock(mSinkLock);
-    wasRunning = std::exchange(mRunning, true);
+    if (mStarting) {
+      return C2_DUPLICATE;
+    }
+  }
+  std::lock_guard<std::mutex> lifecycleLock(mLifecycleLock);
+  // Re-check lifecycle state and latch whether this run uses SINK mode under
+  // mLifecycleLock -> mSinkLock. Once mStarting/mRunning is set,
+  // setSinkOutput() rejects binding or replacing mSinkOutput, so the run's
+  // output mode stays fixed even if a late config(SINK) arrives while running.
+  {
+    std::lock_guard<std::mutex> lock(mSinkLock);
+    if (mReleased || mRunning) {
+      return C2_BAD_STATE;
+    }
+    mRunInSinkMode = mIntf->isSinkMode();
+    mStarting = true;
   }
   c2_status_t err = SimpleC2Component::start();
-  if (err != C2_OK && !wasRunning) {
+  {
     std::lock_guard<std::mutex> lock(mSinkLock);
-    mRunning = false;
+    mStarting = false;
+    mRunning = (err == C2_OK);
+    if (err != C2_OK) {
+      mRunInSinkMode = false;
+    }
   }
   return err;
 }
 
 c2_status_t C2CuttlefishHevcDec::stop() {
+  std::lock_guard<std::mutex> lifecycleLock(mLifecycleLock);
+  {
+    std::lock_guard<std::mutex> lock(mSinkLock);
+    if (mReleased) {
+      return C2_BAD_STATE;
+    }
+  }
   mSinkStopDepth.fetch_add(1, std::memory_order_acq_rel);
   abortSinkWait();
   c2_status_t err = SimpleC2Component::stop();
   if (err != C2_BAD_STATE) {
     std::lock_guard<std::mutex> lock(mSinkLock);
     mRunning = false;
+    mRunInSinkMode = false;
     mFrameSinkEpochs.clear();
   }
   mSinkStopDepth.fetch_sub(1, std::memory_order_acq_rel);
@@ -656,23 +894,33 @@ c2_status_t C2CuttlefishHevcDec::stop() {
 }
 
 c2_status_t C2CuttlefishHevcDec::reset() {
+  std::lock_guard<std::mutex> lifecycleLock(mLifecycleLock);
+  {
+    std::lock_guard<std::mutex> lock(mSinkLock);
+    if (mReleased) {
+      return C2_BAD_STATE;
+    }
+  }
   mSinkStopDepth.fetch_add(1, std::memory_order_acq_rel);
   abortSinkWait();
   c2_status_t err = SimpleC2Component::reset();
-  {
-    std::lock_guard<std::mutex> lock(mSinkLock);
-    mRunning = false;
-    mFrameSinkEpochs.clear();
+  if (err != C2_BAD_STATE && err != C2_DUPLICATE) {
+    clearRunAndSinkState();
   }
   mSinkStopDepth.fetch_sub(1, std::memory_order_acq_rel);
-  clearSinkOutput();
   return err;
 }
 
 c2_status_t C2CuttlefishHevcDec::release() {
+  std::lock_guard<std::mutex> lifecycleLock(mLifecycleLock);
   {
     std::lock_guard<std::mutex> lock(mSinkLock);
+    if (mReleased) {
+      return C2_DUPLICATE;
+    }
     mReleased = true;
+    mRunning = false;
+    mIntf->markReleased();
   }
   // SimpleC2Component::release() neither clears mWorkQueue nor changes
   // mExecState, so kWhatProcess items queued ahead of kWhatRelease still run
@@ -681,12 +929,7 @@ c2_status_t C2CuttlefishHevcDec::release() {
   mSinkStopDepth.fetch_add(1, std::memory_order_acq_rel);
   abortSinkWait();
   c2_status_t err = SimpleC2Component::release();
-  {
-    std::lock_guard<std::mutex> lock(mSinkLock);
-    mRunning = false;
-    mFrameSinkEpochs.clear();
-  }
-  clearSinkOutput();
+  clearRunAndSinkState();
   return err;
 }
 
@@ -1271,6 +1514,15 @@ void C2CuttlefishHevcDec::process(const std::unique_ptr<C2Work>& work,
   work->worklets.front()->output.configUpdate.clear();
   work->worklets.front()->output.flags = work->input.flags;
 
+  if (isUnboundSinkRun()) {
+    work->worklets.front()->output.flags = (C2FrameData::flags_t)0;
+    work->worklets.front()->output.buffers.clear();
+    work->worklets.front()->output.ordinal = work->input.ordinal;
+    work->workletsProcessed = 1u;
+    work->result = C2_BAD_STATE;
+    return;
+  }
+
   if (mSignalledError || mSignalledOutputEos) {
     work->result = C2_BAD_VALUE;
     return;
@@ -1494,6 +1746,9 @@ c2_status_t C2CuttlefishHevcDec::drainInternal(
   if (drainMode == DRAIN_CHAIN) {
     ALOGW("DRAIN_CHAIN not supported");
     return C2_OMITTED;
+  }
+  if (isUnboundSinkRun()) {
+    return C2_BAD_STATE;
   }
 
   if (OK != setFlushMode()) {

@@ -52,10 +52,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
     frameworks/native/data/etc/android.hardware.sensor.gyroscope.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.gyroscope.xml
 
-# Empty dalvik.vm.dex2oat-cpu-set= on /product overrides car_system_ext.mk's
-# physical-IVI 0,1 CPU-set pin across virtualized Cuttlefish vCPUs.
 PRODUCT_PRODUCT_PROPERTIES += \
-    ro.boot.uwbcountrycode=US \
+    ro.boot.uwbcountrycode=US
+
+# Empty dalvik.vm.dex2oat-cpu-set= on /vendor overrides car_system_ext.mk's
+# physical-IVI 0,1 CPU-set pin across virtualized Cuttlefish vCPUs.
+PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.dex2oat-cpu-set= \
     dalvik.vm.dex2oat-threads=4
 
@@ -68,7 +70,7 @@ PRODUCT_COPY_FILES += \
 
 # Preinstalled packages per user type
 PRODUCT_COPY_FILES += \
-    device/google/cuttlefish/shared/auto/preinstalled-packages-product-car-cuttlefish.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/sysconfig/preinstalled-packages-product-car-cuttlefish.xml
+    device/google/cuttlefish/shared/auto/preinstalled-packages-product-car-cuttlefish.xml:$(TARGET_COPY_OUT_VENDOR)/etc/sysconfig/preinstalled-packages-product-car-cuttlefish.xml
 
 # Install automotive specific battery health HAL
 LOCAL_HEALTH_PRODUCT_PACKAGE := \
@@ -81,7 +83,7 @@ PRODUCT_COPY_FILES += \
 
 ENABLE_HIBERNATION_SWAP ?= false
 ifeq ($(ENABLE_HIBERNATION_SWAP), true)
-PRODUCT_PRODUCT_PROPERTIES += \
+PRODUCT_VENDOR_PROPERTIES += \
     ro.sys.hibernate_enabled=1 \
     ro.sys.swap_storage_device=/dev/block/by-name/hibernation
 
@@ -100,7 +102,7 @@ endif
 PRODUCT_PACKAGES += $(LOCAL_VHAL_PRODUCT_PACKAGE)
 
 # Set car power policy daemon connect to VHAL timeout to 60s for emulator (default is 5s).
-PRODUCT_PRODUCT_PROPERTIES += cppd.connectvhal.Timeoutmillis=60000
+PRODUCT_VENDOR_PROPERTIES += cppd.connectvhal.Timeoutmillis=60000
 
 # Ethernet setup script for vehicle HAL
 ENABLE_AUTO_ETHERNET ?= true
@@ -238,7 +240,7 @@ endif
 
 BOARD_IS_AUTOMOTIVE := true
 
-DEVICE_PACKAGE_OVERLAYS += device/google/cuttlefish/shared/auto/overlay
+PRODUCT_PACKAGES += CuttlefishAutoFrameworkResOverlay
 
 PRODUCT_PACKAGES += CarServiceOverlayCuttleFish SampleRearViewServiceOverlayCuttleFish
 GOOGLE_CAR_SERVICE_OVERLAY += CarServiceOverlayCuttleFishGoogle CarServiceMumdRROGoogle
@@ -254,13 +256,13 @@ PRODUCT_COPY_FILES += \
 
 PRODUCT_PACKAGES += ConnectivityOverlayCuttleFish ConnectivityOverlayCuttleFishGoogle
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/auto/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/auto/android-info.txt
 # Use the cuttlefish-guest-config.txtpb in the same directory as this target's
 # android-info.txt. Targets not yet migrated have none, so they keep using
 # android-info.txt. Do not hardcode a path here: every automotive target
 # inherits this file, and the .txtpb overrides android-info.txt.
 TARGET_GUEST_CONFIG_FILE ?= \
-    $(wildcard $(dir $(TARGET_BOARD_INFO_FILE))cuttlefish-guest-config.txtpb)
+    $(firstword $(wildcard $(foreach f,$(TARGET_BOARD_INFO_FILES),$(dir $(f))cuttlefish-guest-config.txtpb)))
 PRODUCT_ADDITIONAL_UPDATE_PACKAGE_FILES += $(TARGET_GUEST_CONFIG_FILE)
 BOARD_BOOTCONFIG += androidboot.hibernation_resume_device=259:3
 
@@ -289,9 +291,4 @@ LOCAL_USE_VENDOR_AUDIO_CONFIGURATION ?= false
 ifeq ($(LOCAL_USE_VENDOR_AUDIO_CONFIGURATION),false)
 LOCAL_USE_VENDOR_AUDIO_CONFIGURATION := true
 $(call inherit-product, device/google/cuttlefish/shared/auto/audio_policy_engine.mk)
-endif
-
-# SDV components for vendor partition.
-ifeq ($(ENABLE_SDV_INTEGRATION),true)
-    $(call inherit-product, device/google/sdv/sdv_ivi/sdv_ivi_vendor.mk)
 endif

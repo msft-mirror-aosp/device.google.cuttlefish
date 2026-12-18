@@ -25,10 +25,16 @@ PRODUCT_COPY_FILES += \
 # Enable Java OMAPI if Native OMAPI is not enabled. Release flags are read
 # directly (not the "omapi" Soong config switch) because they are set before
 # product configuration and so do not depend on makefile inheritance order.
-ifeq (,$(filter true,$(RELEASE_NATIVE_OMAPI) $(RELEASE_NATIVE_OMAPI_CUTTLEFISH)))
+# AAOS SSI targets also use Java OMAPI unless global RELEASE_NATIVE_OMAPI is set.
+_cf_native_omapi_enabled := $(filter true,$(RELEASE_NATIVE_OMAPI))
+ifeq ($(filter-out partner_simulated legacy,$(AAOS_SSI_SYSTEM_MODE)),)
+_cf_native_omapi_enabled += $(filter true,$(RELEASE_NATIVE_OMAPI_CUTTLEFISH))
+endif
+ifeq ($(strip $(_cf_native_omapi_enabled)),)
 # Enable Java OMAPI
 DEVICE_PACKAGE_OVERLAYS += \
     device/google/cuttlefish/shared/omapi/overlay
 
 PRODUCT_PACKAGES += secure_element_framework_matrix.xml
 endif
+_cf_native_omapi_enabled :=

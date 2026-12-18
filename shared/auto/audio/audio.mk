@@ -16,7 +16,7 @@
 #
 # AudioService
 #
-PRODUCT_PRODUCT_PROPERTIES += \
+PRODUCT_VENDOR_PROPERTIES += \
     ro.config.vc_call_vol_default=16 \
     ro.config.media_vol_default=16 \
     ro.config.alarm_vol_default=16 \

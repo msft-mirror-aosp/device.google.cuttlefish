@@ -67,13 +67,16 @@ struct C2CuttlefishHevcDec : public SimpleC2Component {
   virtual ~C2CuttlefishHevcDec();
 
   /**
-   * Puts the decoder into SINK mode using the sink returned by `resolveSink`
-   * (IComponent.configureVideoSink()). Returns C2_OMITTED if SINK mode is not
-   * built in, C2_BAD_STATE if the decoder is running or released (checked
-   * before `resolveSink` runs), C2_BAD_VALUE if `resolveSink` returns
-   * std::nullopt, and C2_NO_MEMORY on allocation failure, without disturbing
-   * any sink already configured. A valid later call while stopped replaces the
-   * sink. reset() and release() leave SINK mode.
+   * Binds the sink returned by `resolveSink` (IComponent.configureVideoSink())
+   * to a decoder already in SINK mode (C2PortTunneledModeTuning mode_t::SINK).
+   * Returns C2_OMITTED if SINK mode is not built in, C2_BAD_STATE if the
+   * decoder is starting, running, released, or not in SINK mode (checked before
+   * `resolveSink` runs), and C2_BAD_VALUE if `resolveSink` returns
+   * std::nullopt, without disturbing any sink already bound. A valid later call
+   * while stopped in SINK mode replaces the sink. start() does not require a
+   * bound sink; in a SINK run with no bound sink, work and drain fail with
+   * C2_BAD_STATE without producing output buffers. stop() and flush_sm() keep
+   * mode and sink; reset() and release() clear both.
    */
   c2_status_t setSinkOutput(SinkResolver resolveSink);
 
@@ -125,14 +128,17 @@ struct C2CuttlefishHevcDec : public SimpleC2Component {
   // stream early.
   void finishEmptyWork(const std::unique_ptr<C2Work>& work,
                        bool endOfStreamDrain, uint64_t sinkEpoch);
-  // Leaves SINK mode.
-  void clearSinkOutput();
+  // Clears running state, per-frame sink epochs, any bound sink, and SINK mode.
+  void clearRunAndSinkState();
   // Aborts any in-flight sink backpressure wait on the WorkHandler thread.
   void abortSinkWait();
   // True when a sink backpressure wait started in `sinkEpoch` must abort.
   bool shouldAbortSinkWait(uint64_t sinkEpoch) const;
-  // The sink, or an empty SinkOutput when not in SINK mode.
+  // The currently bound sink, or an empty SinkOutput when no sink is bound
+  // (including while in SINK mode before setSinkOutput()).
   SinkOutput getSinkOutput();
+  // True when the active run started in SINK mode with no sink bound.
+  bool isUnboundSinkRun();
   status_t setFlushMode();
   c2_status_t drainInternal(uint32_t drainMode,
                             const std::shared_ptr<C2BlockPool>& pool,
@@ -206,17 +212,32 @@ struct C2CuttlefishHevcDec : public SimpleC2Component {
   std::atomic<uint32_t> mSinkStopDepth{0};
   std::atomic<uint64_t> mDrainSinkEpoch{0};
 
-  // Serializes queue_nb()/drain_nb() epoch stamping against flush_sm().
-  // Lock order: mWorkEpochLock -> mSinkLock / SimpleC2Component locks.
+  // Lock hierarchy and ownership:
+  //   1. mLifecycleLock -> mSinkLock -> C2InterfaceHelper::mMutex
+  //   2. mLifecycleLock -> SimpleC2Component locks / WorkHandler sync waits
+  //   3. mWorkEpochLock -> mSinkLock / SimpleC2Component locks
+  // Never nest mLifecycleLock and mWorkEpochLock; never hold mSinkLock across
+  // SimpleC2Component calls, SinkOutput::wake(), or SinkOutput destruction.
+  // WorkHandler callbacks only acquire mSinkLock and C2InterfaceHelper::mMutex,
+  // and stop()/reset()/release() call abortSinkWait() before waiting on
+  // WorkHandler, so no cycle is possible.
+  //
+  // - mLifecycleLock serializes start(), stop(), reset(), and release().
+  // - mWorkEpochLock serializes queue_nb()/drain_nb() epoch stamping against
+  //   flush_sm().
+  // - mSinkLock guards mStarting, mRunning, mRunInSinkMode, mReleased,
+  //   mFrameSinkEpochs, and mSinkOutput.
+  std::mutex mLifecycleLock;
   std::mutex mWorkEpochLock;
-
-  // SINK mode. mSinkLock is never held while calling into SimpleC2Component.
   std::mutex mSinkLock;
+  bool mStarting GUARDED_BY(mSinkLock) = false;
   bool mRunning GUARDED_BY(mSinkLock) = false;
+  bool mRunInSinkMode GUARDED_BY(mSinkLock) = false;
   bool mReleased GUARDED_BY(mSinkLock) = false;
   std::unordered_map<const C2Work*, uint64_t> mFrameSinkEpochs
       GUARDED_BY(mSinkLock);
-  // `queue` is empty when not in SINK mode.
+  // `queue` is empty whenever no sink is bound (including in SINK mode before
+  // setSinkOutput()).
   SinkOutput mSinkOutput GUARDED_BY(mSinkLock);
 
   C2_DO_NOT_COPY(C2CuttlefishHevcDec);

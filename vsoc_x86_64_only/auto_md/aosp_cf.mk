@@ -17,7 +17,7 @@
 # Set board, as displays are set in the config_BOARD.json file (in
 # that file, display0 is main, display1 is cluster, and any other displays
 # are passenger displays - notice that the maximum allowed is 4 total).
-TARGET_BOARD_INFO_FILE := device/google/cuttlefish/shared/auto_md/android-info.txt
+TARGET_BOARD_INFO_FILES += device/google/cuttlefish/shared/auto_md/android-info.txt
 
 PRODUCT_COPY_FILES += \
     device/google/cuttlefish/shared/auto_md/display_settings.xml:$(TARGET_COPY_OUT_VENDOR)/etc/display_settings.xml
@@ -49,9 +49,6 @@ PRODUCT_COPY_FILES += \
 
 # This will disable dynamic displays and enable hardcoded displays on hwservicemanager.
 $(call inherit-product, device/generic/car/emulator/cluster/cluster-hwservicemanager.mk)
-
-# Disable shared system image checking
-PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := false
 
 # Prevent the base aosp_cf.mk from including its audio configuration
 LOCAL_USE_VENDOR_AUDIO_CONFIGURATION?= false
