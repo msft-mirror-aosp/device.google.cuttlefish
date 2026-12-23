@@ -24,8 +24,7 @@ $(call inherit-product, device/google/cuttlefish/vsoc_x86_64_only/auto_md/aosp_c
 PRODUCT_NAME := aosp_cf_x86_64_auto_mdnd
 PRODUCT_MODEL := Cuttlefish x86_64 auto 64-bit only multi-displays, no-driver
 
-PRODUCT_PACKAGE_OVERLAYS += \
-    device/google/cuttlefish/shared/auto_mdnd/overlay
+PRODUCT_PACKAGES += CuttlefishAutoMdNdFrameworkResOverlay
 
 $(warning ${PRODUCT_NAME} is for development purposes only.)
 

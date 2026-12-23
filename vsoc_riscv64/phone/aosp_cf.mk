@@ -75,7 +75,7 @@ PRODUCT_VENDOR_PROPERTIES += \
 # Ignore all Android.mk files
 PRODUCT_IGNORE_ALL_ANDROIDMK := true
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/vsoc_riscv64/phone/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/vsoc_riscv64/phone/android-info.txt
 
 ifeq ($(TARGET_PRODUCT),aosp_cf_riscv64_phone)
 PRODUCT_SOONG_ONLY := $(RELEASE_SOONG_ONLY_CUTTLEFISH)

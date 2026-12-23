@@ -46,6 +46,8 @@ cc_defaults {
         "libprotobuf-cpp-full",
     ],
     static_libs: [
+        "absl_strings",
+        "absl_strings_string_view",
         "libcuttlefish_host_config",
         "libcuttlefish_guest_config_proto",
         "libgflags",
@@ -152,9 +154,6 @@ cc_test_host {
         "unittest/main_test.cpp",
         "unittest/pdu_parser_test.cpp",
         "unittest/service_test.cpp",
-    ],
-    include_dirs: [
-        "device/google/cuttlefish/host/commands",
     ],
     extra_include_dir_deps: [
         "unittest/*.txt",

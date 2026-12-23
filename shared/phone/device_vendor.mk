@@ -80,7 +80,7 @@ PRODUCT_PACKAGES += \
     preinstalled-packages-cuttlefish-system-ext.xml
 endif
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/phone/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/phone/android-info.txt
 ifneq (,$(findstring phone,$(TARGET_PRODUCT)))
 $(call soong_config_set_bool,cuttlefish_config,use_phone_audio_policy,true)
 endif

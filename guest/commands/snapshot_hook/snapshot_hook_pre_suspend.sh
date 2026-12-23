@@ -19,12 +19,27 @@
 
 set -eux
 
-/system/bin/cmd bluetooth_manager disable
-/system/bin/cmd bluetooth_manager wait-for-state:STATE_OFF
-/system/bin/cmd uwb disable-uwb
+check_service() {
+  case "$(/system/bin/service check "$1")" in
+    "Service $1: found") return 0 ;;
+    "Service $1: not found") return 1 ;;
+    *)
+      echo "Failed to check service: $1" >&2
+      exit 1
+      ;;
+  esac
+}
 
-set +e
-if /system/bin/cmd nfc status >/dev/null 2>&1; then
+if check_service bluetooth_manager; then
+  /system/bin/cmd bluetooth_manager disable
+  /system/bin/cmd bluetooth_manager wait-for-state:STATE_OFF
+fi
+
+if check_service uwb; then
+  /system/bin/cmd uwb disable-uwb
+fi
+
+if check_service nfc; then
   /system/bin/cmd nfc disable-nfc
 
   # Poll until NFC is disabled (with 5s timeout)
@@ -38,6 +53,3 @@ if /system/bin/cmd nfc status >/dev/null 2>&1; then
     count=$((count + 1))
   done
 fi
-set -e
-
-

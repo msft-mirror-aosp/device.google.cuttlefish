@@ -1,0 +1,7 @@
+{
+  "postsubmit": [
+    {
+      "name": "cuttlefish_c2_hevc_dec_test"
+    }
+  ]
+}

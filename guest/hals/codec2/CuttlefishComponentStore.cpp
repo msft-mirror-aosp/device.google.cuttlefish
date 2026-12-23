@@ -24,6 +24,9 @@
 #include <utils/Log.h>
 
 #include "C2CuttlefishHevcDec.h"
+#ifdef ENABLE_PRESENTATION_HAL
+#include "CuttlefishResourceIds.h"
+#endif
 
 namespace android {
 
@@ -131,6 +134,33 @@ CuttlefishComponentStore::StoreInterface::StoreInterface(
           })
           .withSetter(Setter::setDmaBufUsage)
           .build());
+
+  initSinkResourceParameters(helper);
+}
+
+void CuttlefishComponentStore::StoreInterface::initSinkResourceParameters(
+    const std::shared_ptr<C2ReflectorHelper>& helper) {
+#ifdef ENABLE_PRESENTATION_HAL
+  // Register C2SystemResourceStruct reflection metadata before adding the
+  // flex resource parameters; CCodecResources queries both capacity and
+  // excluded resources together.
+  helper->addStructDescriptors<C2SystemResourceStruct>();
+
+  const std::vector<C2SystemResourceStruct> capacity = {
+      C2SystemResourceStruct(kCuttlefishSinkResourceId, C2Config::CONST,
+                             kCuttlefishSinkResourceCapacity),
+  };
+  addParameter(DefineParam(mResourcesCapacity, C2_PARAMKEY_RESOURCES_CAPACITY)
+                   .withConstValue(C2ResourcesCapacityTuning::AllocShared(
+                       capacity.size(), capacity))
+                   .build());
+
+  addParameter(DefineParam(mResourcesExcluded, C2_PARAMKEY_RESOURCES_EXCLUDED)
+                   .withConstValue(C2ResourcesExcludedTuning::AllocShared(0))
+                   .build());
+#else
+  (void)helper;
+#endif
 }
 
 CuttlefishComponentStore::CuttlefishComponentStore()

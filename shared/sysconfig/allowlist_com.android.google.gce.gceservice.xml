@@ -14,7 +14,9 @@
      limitations under the License.
 -->
 <config>
-    <!-- Exempt CuttlefishService (GceBroadcastReceiver) from power save and boot broadcast
-         deferral so VIRTUAL_DEVICE_BOOT_COMPLETED is signaled immediately on boot/powerwash. -->
-    <allow-in-power-save package="com.android.google.gce.gceservice" />
+    <!-- Deliver ACTION_BOOT_COMPLETED immediately to CuttlefishService (GceBroadcastReceiver)
+         so VIRTUAL_DEVICE_BOOT_COMPLETED is signaled without delay on boot and powerwash. -->
+    <boot-completed-broadcast-policy
+        package="com.android.google.gce.gceservice"
+        policy="deliver_now" />
 </config>

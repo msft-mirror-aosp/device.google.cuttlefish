@@ -136,4 +136,4 @@ PRODUCT_PACKAGES += \
     vendor_compatibility_matrix.xml \
     vendor_manifest.xml \
 
-TARGET_BOARD_INFO_FILE ?= device/google/cuttlefish/shared/minidroid/android-info.txt
+TARGET_BOARD_INFO_FILES ?= device/google/cuttlefish/shared/minidroid/android-info.txt
